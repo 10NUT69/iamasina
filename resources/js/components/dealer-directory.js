@@ -10,7 +10,8 @@ export default function dealerDirectory({ search, locationLabel, previewUrl }) {
 
         get searchTerms() {
             const normalized = this.search.toLocaleLowerCase('ro').normalize('NFD')
-                .replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/^(?:parcuri|parc) auto /, '');
+                .replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim()
+                .replace(/^(?:parcuri|parc) auto /, '').replace(/^judet(?:ul)? /, '');
 
             return normalized ? normalized.split(' ') : [];
         },

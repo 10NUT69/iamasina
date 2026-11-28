@@ -142,11 +142,14 @@
     @pageshow.window="restorePage($event)">
     <div class="bg-[linear-gradient(180deg,#fff7f8_0%,#fff_72%)] pb-1 pt-14 dark:bg-[linear-gradient(180deg,#171112_0%,#121212_76%)] md:pt-[72px] lg:pb-0">
         <div class="mx-auto max-w-[1536px] px-4 sm:px-6 lg:px-8">
-            <div @class(['grid min-w-0 lg:gap-8', 'lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]' => $dealerCards->isNotEmpty()])>
-                <header class="dealer-directory-hero relative isolate -mx-4 min-w-0 overflow-hidden bg-white/70 px-4 pb-5 pt-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-b-[0.85rem] lg:px-10 lg:pb-3 dark:bg-[#171112]">
+            <div @class(['grid min-w-0', 'lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-x-8 lg:gap-y-2' => $dealerCards->isNotEmpty()])>
+                <x-breadcrumbs :items="$breadcrumbItems" class="relative z-10 col-start-1 row-start-1 mt-2 self-start" />
+                <header @class([
+                    'dealer-directory-hero relative isolate col-start-1 row-span-2 row-start-1 -mx-4 min-w-0 overflow-hidden bg-white/70 px-4 pb-5 pt-11 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-b-[0.85rem] lg:px-10 lg:pb-3 dark:bg-[#171112]',
+                    'lg:col-start-2 lg:pt-2' => $dealerCards->isNotEmpty(),
+                ])>
                     <img src="{{ asset('images/dealer-directory-hero.webp') }}" alt="" fetchpriority="high" decoding="async"
                          class="dealer-directory-hero-photo absolute inset-0 -z-20 h-full w-full object-cover">
-                    <x-breadcrumbs :items="$breadcrumbItems" :class="$dealerCards->isNotEmpty() ? 'mb-2 lg:hidden' : 'mb-2'" />
                     <div class="relative max-w-[15rem] min-[430px]:max-w-xs sm:max-w-sm lg:max-w-[17rem] xl:max-w-[21rem]">
                         <h1 class="text-[1.75rem] font-black leading-[0.98] tracking-tight text-gray-950 min-[360px]:text-[1.9rem] sm:text-[2.35rem] lg:text-[2rem] xl:text-[2.35rem] dark:text-white">{{ $isLocalDirectory ? $dealersPageName : 'Parcuri auto și dealeri din România' }}</h1>
                         <p class="mt-2 text-sm font-semibold leading-snug text-gray-600 sm:text-base dark:text-gray-200">
@@ -176,36 +179,33 @@
                 </header>
 
                 @if($dealerCards->isNotEmpty())
-                    <div class="min-w-0 lg:order-first lg:flex lg:flex-col lg:justify-between lg:gap-2 lg:pt-2">
-                        <x-breadcrumbs :items="$breadcrumbItems" class="hidden lg:block" />
-                        <div class="relative z-10 -mt-3 flex min-w-0 flex-col gap-2.5 rounded-xl border border-red-100/80 bg-white p-3 shadow-[0_15px_40px_rgba(15,23,42,0.1)] dark:border-white/10 dark:bg-[#181516] sm:p-4 lg:mt-0 lg:px-6 lg:py-5">
-                            <form method="GET" action="{{ route('dealers.index') }}" role="search" x-ref="dealerSearchForm"
-                                  @submit="beginSubmission($event)"
-                                  class="flex min-w-0 items-center gap-2.5 rounded-xl border border-zinc-200 bg-[#f6f7fb] px-3.5 focus-within:border-[#CC2E2E] focus-within:ring-2 focus-within:ring-[#CC2E2E]/20 dark:border-zinc-700 dark:bg-zinc-900 w-full">
-                                <label for="dealer-directory-search" class="sr-only">Caută după nume, oraș sau județ</label>
-                                <span class="dealer-directory-search-icon relative mr-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-current text-zinc-500 dark:text-zinc-400" aria-hidden="true"></span>
-                                <input type="search" id="dealer-directory-search" name="q" value="{{ $search }}" x-model="search"
-                                       placeholder="Parc auto, oraș sau județ" maxlength="120" enterkeyhint="search"
-                                       @input="editSearch($event)" @compositionstart="composing = true"
-                                       @compositionend="composing = false; editSearch($event)"
-                                       @keydown.enter="if (!$event.isComposing) { $event.preventDefault(); $el.form.requestSubmit(); }"
-                                       class="h-12 min-w-0 flex-1 border-0 bg-transparent px-0 font-medium text-zinc-950 placeholder:text-zinc-500 focus:outline-none focus:ring-0 dark:text-white dark:placeholder:text-zinc-400">
-                                <button type="submit" class="min-h-11 shrink-0 rounded-md px-1 text-sm font-bold text-[#A31822] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CC2E2E] dark:text-red-200">
-                                    Caută
-                                </button>
-                            </form>
-                            <nav aria-label="Județe" class="dealer-directory-counties flex min-w-0 gap-2 overflow-x-auto p-1 lg:flex-wrap lg:overflow-visible">
-                                @foreach($countyChips as $chip)
-                                    <a href="{{ $chip['url'] }}" data-selection="{{ $chip['current'] }}"
-                                       @if($chip['current']) aria-current="{{ $chip['current'] }}" @endif
-                                       :aria-current="isSearching ? null : ($el.dataset.selection || null)"
-                                       class="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-zinc-200 px-3.5 text-sm font-bold text-zinc-700 transition hover:border-[#CC2E2E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CC2E2E] dark:border-zinc-700 dark:text-zinc-100">
-                                        {{ $chip['name'] }}
-                                        <span class="text-xs tabular-nums">({{ number_format($chip['count'], 0, ',', '.') }})</span>
-                                    </a>
-                                @endforeach
-                            </nav>
-                        </div>
+                    <div class="relative z-10 col-start-1 row-start-3 -mt-3 flex min-w-0 flex-col gap-2.5 rounded-xl border border-red-100/80 bg-white p-3 shadow-[0_15px_40px_rgba(15,23,42,0.1)] dark:border-white/10 dark:bg-[#181516] sm:p-4 lg:row-start-2 lg:mt-0 lg:self-end lg:px-6 lg:py-5">
+                        <form method="GET" action="{{ route('dealers.index') }}" role="search" x-ref="dealerSearchForm"
+                              @submit="beginSubmission($event)"
+                              class="flex min-w-0 items-center gap-2.5 rounded-xl border border-zinc-200 bg-[#f6f7fb] px-3.5 focus-within:border-[#CC2E2E] focus-within:ring-2 focus-within:ring-[#CC2E2E]/20 dark:border-zinc-700 dark:bg-zinc-900 w-full">
+                            <label for="dealer-directory-search" class="sr-only">Caută după nume, oraș sau județ</label>
+                            <span class="dealer-directory-search-icon relative mr-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-current text-zinc-500 dark:text-zinc-400" aria-hidden="true"></span>
+                            <input type="search" id="dealer-directory-search" name="q" value="{{ $search }}" x-model="search"
+                                   placeholder="Parc auto, oraș sau județ" maxlength="120" enterkeyhint="search"
+                                   @input="editSearch($event)" @compositionstart="composing = true"
+                                   @compositionend="composing = false; editSearch($event)"
+                                   @keydown.enter="if (!$event.isComposing) { $event.preventDefault(); $el.form.requestSubmit(); }"
+                                   class="h-12 min-w-0 flex-1 border-0 bg-transparent px-0 font-medium text-zinc-950 placeholder:text-zinc-500 focus:outline-none focus:ring-0 dark:text-white dark:placeholder:text-zinc-400">
+                            <button type="submit" class="min-h-11 shrink-0 rounded-md px-1 text-sm font-bold text-[#A31822] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CC2E2E] dark:text-red-200">
+                                Caută
+                            </button>
+                        </form>
+                        <nav aria-label="Județe" class="dealer-directory-counties flex min-w-0 gap-2 overflow-x-auto p-1 lg:flex-wrap lg:overflow-visible">
+                            @foreach($countyChips as $chip)
+                                <a href="{{ $chip['url'] }}" data-selection="{{ $chip['current'] }}"
+                                   @if($chip['current']) aria-current="{{ $chip['current'] }}" @endif
+                                   :aria-current="isSearching ? null : ($el.dataset.selection || null)"
+                                   class="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-zinc-200 px-3.5 text-sm font-bold text-zinc-700 transition hover:border-[#CC2E2E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CC2E2E] dark:border-zinc-700 dark:text-zinc-100">
+                                    {{ $chip['name'] }}
+                                    <span class="text-xs tabular-nums">({{ number_format($chip['count'], 0, ',', '.') }})</span>
+                                </a>
+                            @endforeach
+                        </nav>
                     </div>
                 @endif
             </div>
@@ -224,10 +224,11 @@
             <p x-show="waitingForNationalCards" style="display: none" role="status" class="py-3 text-sm text-zinc-700 dark:text-zinc-300"
                x-text="previewState === 'failed' ? 'Apasă Caută pentru a vedea rezultatele.' : 'Se încarcă parcurile auto…'"></p>
 
-            <p x-show="!waitingForNationalCards && resultCount === 0" @if($hasSearch ? $dealerCards->contains('matchesSearch', true) : $dealers->isNotEmpty()) style="display: none" @endif role="status"
-               class="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-[#1E1E1E] dark:text-zinc-200">
-                Nu am găsit parcuri auto pentru selecția ta.
-            </p>
+            <template x-if="!waitingForNationalCards && resultCount === 0">
+                <p role="status" class="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-[#1E1E1E] dark:text-zinc-200">
+                    Nu am găsit parcuri auto pentru selecția ta.
+                </p>
+            </template>
 
             @if($dealers->hasPages())
                 <div x-show="!isSearching" @if($hasSearch) style="display: none" @endif class="pt-2">
