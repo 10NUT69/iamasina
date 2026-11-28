@@ -11,25 +11,32 @@
         return trim(preg_replace('/\s+/', ' ', $value));
     };
 
-    $dealerDisplayName = $cleanDealerSeoValue($dealer->company_name ?: $dealer->name) ?: 'Parc auto';
-    $dealerLocationCity = $cleanDealerSeoValue(($dealerLocality ?? null)?->name ?? $dealer->city);
+    $rawDealerLocationCity = $cleanDealerSeoValue(($dealerLocality ?? null)?->name ?? $dealer->city);
     $dealerLocationCounty = $cleanDealerSeoValue(($dealerCounty ?? null)?->name ?? $dealer->county);
-    $dealerSeoCity = $dealerLocationCity;
-    $dealerSeoCounty = $dealerLocationCounty;
-    $dealerSeoLocation = trim(implode(', ', array_filter([$dealerSeoCity, $dealerSeoCounty])));
-    $activeCount = isset($totalCount)
-        ? (int) $totalCount
-        : (isset($services) && method_exists($services, 'count') ? (int) $services->count() : 0);
-    $activeCountSeoLabel = number_format($activeCount, 0, ',', '.') . ' ' . ($activeCount === 1 ? 'anunț auto' : 'anunțuri auto');
+    $dealerLocationCity = \App\Support\DealerLocation::localityName($rawDealerLocationCity, $dealerLocationCounty) ?: null;
+    $activeCount = $activeStockCount;
+    $seoStock = number_format($activeCount, 0, ',', '.') . ($activeCount === 1 ? ' mașină' : ' mașini') . ' second hand în stoc';
+    $seoLocality = $dealerLocationCity ?: $dealerLocationCounty;
+    $seoTitlePrefix = 'Parc auto ';
+    $seoTitleSubject = $dealerDisplayName . ($seoLocality ? ' ' . $seoLocality : '');
+    $dealerSeoTitle = $seoTitlePrefix . $seoTitleSubject . ' – Rate, Leasing & Buyback';
 
-    $dealerSeoTitle = $dealerDisplayName . ' - anunțuri auto';
-    if ($dealerSeoLocation !== '') {
-        $dealerSeoTitle .= ' din ' . $dealerSeoLocation;
+    if (mb_strlen($dealerSeoTitle) > 60) {
+        $shortTitleSuffix = ' – Rate & Leasing';
+        $titleSubjectLimit = 60 - mb_strlen($seoTitlePrefix . $shortTitleSuffix . '…');
+        $dealerSeoTitle = $seoTitlePrefix . \Illuminate\Support\Str::limit($seoTitleSubject, $titleSubjectLimit, '…', preserveWords: true) . $shortTitleSuffix;
     }
 
-    $dealerSeoDescription = 'Vezi ' . $activeCountSeoLabel . ' de la ' . $dealerDisplayName . ', parc auto';
-    $dealerSeoDescription .= $dealerSeoLocation !== '' ? ' din ' . $dealerSeoLocation : '';
-    $dealerSeoDescription .= '. Mașini disponibile, prețuri, fotografii și contact pe iaAuto.';
+    $seoLocation = \App\Support\DealerLocation::label($dealerLocationCity, $dealerLocationCounty);
+    $seoDescriptionSubject = $dealerDisplayName . ($seoLocation !== '' ? ' din ' . $seoLocation : '');
+    $dealerSeoDescription = 'Descoperă oferta parcului auto ' . $seoDescriptionSubject . ': ' . $seoStock
+        . '. Posibilitate de achiziție Cash, Rate, Leasing sau Buyback!';
+
+    if (mb_strlen($dealerSeoDescription) > 155) {
+        $shortDescriptionTail = ': ' . $seoStock . '. Cash, Rate, Leasing sau Buyback!';
+        $dealerSeoDescription = \Illuminate\Support\Str::limit($seoDescriptionSubject, 154 - mb_strlen($shortDescriptionTail), '…', preserveWords: true)
+            . $shortDescriptionTail;
+    }
 
     $galleryUrls = $dealer->dealer_gallery_urls;
     $dealerLogoUrl = $dealer->dealer_logo_url ?? null;
@@ -51,14 +58,14 @@
 @endphp
 
 @section('title', $dealerSeoTitle)
-@section('meta_title', e($dealerSeoTitle))
-@section('meta_description', e($dealerSeoDescription))
+@section('meta_title', $dealerSeoTitle)
+@section('meta_description', $dealerSeoDescription)
 @section('meta_image', $dealerSeoImage)
+@section('og_url', $dealerCanonicalUrl)
 @section('canonical')
     <link rel="canonical" href="{{ $dealerCanonicalUrl }}">
 @endsection
 
-@section('content')
 @php
     $firstGalleryUrl = count($galleryUrls) ? $galleryUrls[0] : null;
     $phones = collect([$dealer->phone, $dealer->phone_2, $dealer->phone_3])->filter()->values();
@@ -83,39 +90,30 @@
         'label' => $formatPhoneDisplay($phone),
     ])->values();
     $primaryPhoneHref = $phoneItems->first()['href'] ?? null;
-    $dealerUrl = $dealerCanonicalUrl;
-    $dealerSubtitle = 'Parc auto';
+    $dealerUrl = $dealer->dealer_public_url ?: url()->current();
+    $dealerSubtitle = $seoLocation !== '' ? 'Parc auto în ' . $seoLocation : 'Parc auto';
 
-    if ($dealerLocationCounty && $dealerLocationCity) {
-        $dealerSubtitle = 'Parc auto în județul ' . $dealerLocationCounty . ', ' . $dealerLocationCity;
-    } elseif ($dealerLocationCounty) {
-        $dealerSubtitle = 'Parc auto în județul ' . $dealerLocationCounty;
-    } elseif ($dealerLocationCity) {
-        $dealerSubtitle = 'Parc auto în ' . $dealerLocationCity;
-    }
-
-    $mapsQuery = trim(implode(', ', array_filter([$dealer->address, $dealerLocationCity, $dealerLocationCounty])));
+    $mapsQuery = trim(implode(', ', array_filter([$dealer->address, $rawDealerLocationCity, $dealerLocationCounty])));
     $mapsUrl = $mapsQuery ? 'https://www.google.com/maps/search/?api=1&query=' . urlencode($mapsQuery) : null;
     $modelSelectDisabled = ! $selectedBrandId || $models->isEmpty();
     $activeCountLabel = number_format($activeCount, 0, ',', '.') . ' ' . ($activeCount === 1 ? 'anunț activ' : 'anunțuri active');
-    $stockHeadingLabel = number_format($totalCount, 0, ',', '.') . ' ' . ($totalCount === 1 ? 'anunț auto oferit de ' : 'anunțuri auto oferite de ') . $dealerDisplayName;
     $galleryPhotoLabel = count($galleryUrls) === 1 ? '1 fotografie' : count($galleryUrls) . ' fotografii';
     $galleryThumbUrls = array_slice($galleryUrls, 1, 3);
-    $dealerPlaceLine = trim(implode(', ', array_filter([$dealerLocationCity, $dealerLocationCounty])));
-    $dealerAddressDisplay = trim(implode(', ', array_filter([$dealer->address, $dealerLocationCity, $dealerLocationCounty])));
+    $dealerPlaceLine = $seoLocation;
+    $dealerAddressDisplay = \App\Support\DealerLocation::addressLabel($dealer->address, $dealerLocationCity, $dealerLocationCounty);
     $dealerDescriptionLimit = 3000;
     $dealerDescriptionRaw = trim((string) $dealer->dealer_description);
     $dealerDescriptionDisplay = \Illuminate\Support\Str::limit($dealerDescriptionRaw, $dealerDescriptionLimit, '');
     $hasDealerDescription = $dealerDescriptionDisplay !== '';
     $dealerCountySlug = ($dealerCounty ?? null)?->slug ?: ($dealerLocationCounty ? \Illuminate\Support\Str::slug($dealerLocationCounty) : null);
-    $dealerLocalitySlug = ($dealerLocality ?? null)?->slug ?: ($dealerLocationCity ? \Illuminate\Support\Str::slug($dealerLocationCity) : null);
+    $dealerLocalitySlug = ($dealerLocality ?? null)?->slug ?: ($rawDealerLocationCity ? \Illuminate\Support\Str::slug($rawDealerLocationCity) : null);
     $dealerCountyId = ($dealerCounty ?? null)?->id ?: $dealer->county_id;
     $dealerBreadcrumbItems = [
         ['name' => 'Acasă', 'item' => route('services.index')],
         ['name' => 'Parcuri auto', 'item' => route('dealers.index')],
     ];
 
-    if ($dealerLocationCounty) {
+    if ($dealerLocationCounty && !\App\Support\DealerLocation::sameName($dealerLocationCity, $dealerLocationCounty)) {
         $dealerBreadcrumbItems[] = [
             'name' => $dealerLocationCounty,
             'item' => $dealerCountySlug
@@ -134,9 +132,48 @@
     }
 
     $dealerBreadcrumbItems[] = ['name' => $dealerDisplayName, 'item' => $dealerUrl];
+
+    $dealerAddressSchema = array_filter([
+        'streetAddress' => $cleanDealerSeoValue($dealer->address),
+        'addressLocality' => $dealerLocationCity,
+        'addressRegion' => $dealerLocationCounty,
+    ]);
+    $dealerSchema = array_filter([
+        '@context' => 'https://schema.org',
+        '@type' => 'AutoDealer',
+        '@id' => $dealerCanonicalUrl . '#dealer',
+        'name' => $dealerDisplayName,
+        'url' => $dealerCanonicalUrl,
+        'image' => $firstGalleryUrl ?: $dealerLogoUrl,
+        'logo' => $dealerLogoUrl,
+        'telephone' => preg_replace('/^0(?=\d{9}$)/', '+40', $primaryPhoneHref ?? ''),
+        'address' => $dealerAddressSchema ? [
+            '@type' => 'PostalAddress',
+            ...$dealerAddressSchema,
+            'addressCountry' => 'RO',
+        ] : null,
+    ]);
+
+    $breadcrumbSchemaItems = array_filter($dealerBreadcrumbItems, fn ($crumb) => $crumb['item']);
+    $breadcrumbSchemaItems[array_key_last($breadcrumbSchemaItems)]['item'] = $dealerCanonicalUrl;
+    $dealerBreadcrumbSchema = [
+        '@context' => 'https://schema.org',
+        '@type' => 'BreadcrumbList',
+        'itemListElement' => collect($breadcrumbSchemaItems)->values()->map(fn ($crumb, $index) => [
+            '@type' => 'ListItem',
+            'position' => $index + 1,
+            ...$crumb,
+        ])->all(),
+    ];
 @endphp
 
-<div class="w-full min-w-0 space-y-4 overflow-hidden pb-24 pt-2.5 lg:pb-10">
+@section('schema')
+    <script type="application/ld+json">@json($dealerSchema)</script>
+    <script type="application/ld+json">@json($dealerBreadcrumbSchema)</script>
+@endsection
+
+@section('content')
+<div class="w-full min-w-0 space-y-4 overflow-x-clip pb-10 pt-2.5">
     <x-breadcrumbs :items="$dealerBreadcrumbItems" />
 
     <section class="grid min-w-0 items-stretch gap-4 xl:grid-cols-[minmax(440px,0.8fr)_minmax(0,1.2fr)]">
@@ -310,7 +347,7 @@
         </div>
     </section>
 
-    <section id="dealer-listings" class="scroll-mt-24 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-[#303033] dark:bg-[#18181B]">
+    <section id="dealer-listings" class="scroll-mt-24 rounded-xl border border-gray-200 bg-white shadow-sm dark:border-[#303033] dark:bg-[#18181B]">
         <div class="border-b border-gray-200 px-4 dark:border-[#303033] sm:px-6">
             <nav class="flex min-w-0 items-center gap-7 overflow-x-auto text-sm font-black text-gray-700 dark:text-gray-300" aria-label="Secțiuni dealer">
                 <a href="#dealer-listings" class="inline-flex h-14 shrink-0 items-center gap-2 border-b-2 border-[#C81424] text-[#C81424] dark:text-red-300">
@@ -339,19 +376,24 @@
             </nav>
         </div>
 
-        <div class="grid gap-6 p-4 sm:p-6 lg:grid-cols-[290px_minmax(0,1fr)]">
-            <aside>
-                <form action="{{ $dealerUrl }}#dealer-listings" method="GET" class="rounded-lg border border-gray-200 bg-white p-4 dark:border-[#333] dark:bg-[#202024] lg:sticky lg:top-24">
-                    <h2 class="mb-4 text-lg font-black text-gray-950 dark:text-white">Filtre anunțuri</h2>
+        @php
+            $dealerFilterButtonClass = 'inline-flex min-h-[42px] min-w-0 items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-[13px] font-bold text-gray-800 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C81424]/20 max-[390px]:px-1.5 dark:border-[#333333] dark:bg-[#202024] dark:text-gray-100';
+            $dealerFilterSubmitLabel = $totalCount === 0
+                ? 'Niciun anunț găsit'
+                : 'Caută ' . number_format($totalCount, 0, ',', '.') . ' ' . ($totalCount === 1 ? 'anunț' : 'anunțuri');
+            $dealerFilterData = ['brands' => $brands, 'models' => $carData, 'total' => $activeStockCount];
+        @endphp
 
-                    <div class="space-y-4">
+        <div class="flex flex-col lg:flex-row lg:gap-6 lg:p-6">
+            <aside class="lg:w-[340px] lg:shrink-0">
+                <x-listing-filter-panel>
+                    <form id="dealer-stock-filters" action="{{ $dealerUrl }}#dealer-listings" method="GET" class="space-y-3 p-3 sm:space-y-4 sm:p-4">
                         <x-combobox
                             id="brand-filter"
                             name="brand_id"
                             label="Marca"
                             placeholder="Toate mărcile"
                             :options="$brands"
-                            option-label="name"
                             :selected="$selectedBrandId"
                             class="listing-filter"
                         />
@@ -360,37 +402,53 @@
                             id="model-filter"
                             name="model_id"
                             label="Model"
-                            placeholder="{{ $selectedBrandId ? 'Toate modelele' : 'Alege marca' }}"
+                            placeholder="{{ $selectedBrandId ? ($models->isEmpty() ? 'Nu sunt modele' : 'Toate modelele') : 'Alege marca' }}"
                             :options="$models"
-                            option-label="name"
                             :selected="$selectedModelId"
                             :disabled="$modelSelectDisabled"
                             class="listing-filter"
                         />
 
-                        <div class="grid grid-cols-2 gap-3 pt-8">
-                            <a href="{{ $dealerUrl }}#dealer-listings" class="inline-flex h-11 items-center justify-center rounded-lg border border-gray-200 bg-white text-xs font-black text-gray-700 transition hover:border-[#C81424] hover:text-[#C81424] dark:border-[#333] dark:bg-[#18181B] dark:text-gray-200">
-                                Șterge filtre
+                        <div class="flex shrink-0 gap-2">
+                            <a href="{{ $dealerUrl }}#dealer-listings" data-dealer-stock-reset aria-label="Șterge toate filtrele" title="Șterge toate filtrele"
+                               class="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-gray-600 hover:border-[#C81424] hover:text-[#C81424] dark:border-[#333333] dark:bg-[#252525] dark:text-gray-300">
+                                <svg aria-hidden="true" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
                             </a>
-                            <button type="submit" class="inline-flex h-11 items-center justify-center rounded-lg bg-[#C81424] text-xs font-black text-white shadow-sm transition hover:bg-[#94111B]">
-                                Caută
+                            <button type="submit" class="flex h-[46px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#C81424] px-2 text-[15px] font-bold text-white shadow-md transition hover:bg-[#94111B] sm:text-base">
+                                <svg aria-hidden="true" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                                <span data-filter-submit-count>{{ $dealerFilterSubmitLabel }}</span>
                             </button>
                         </div>
-                    </div>
-                </form>
+                    </form>
+                </x-listing-filter-panel>
             </aside>
 
-            <div class="min-w-0">
-                <div class="mb-4">
-                    <h2 class="text-2xl font-black text-gray-950 dark:text-white">{{ $stockHeadingLabel }}</h2>
+            <div class="min-w-0 flex-1">
+                <div class="px-4 pb-3 pt-4 sm:px-6 sm:pt-6 lg:px-0 lg:pt-0">
+                    <h2 class="text-2xl font-black text-gray-950 dark:text-white" data-dealer-stock-heading aria-live="polite">{{ $stockHeadingLabel }}</h2>
                 </div>
 
-                <div class="flex min-w-0 flex-col gap-0" data-dealer-stock-list>
+                <div class="sticky top-[var(--mobile-filters-top,56px)] z-40 -mx-[17px] border-b border-gray-200 bg-[#f6f7fb]/95 px-4 py-1.5 backdrop-blur dark:border-[#333333] dark:bg-[#121212]/95 sm:-mx-[25px] sm:px-6 lg:static lg:z-auto lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none lg:dark:bg-transparent">
+                    <div class="listing-actions-row lg:flex">
+                        <div class="col-span-3 flex gap-2 lg:hidden">
+                            <x-listing-filter-buttons :back-class="$dealerFilterButtonClass" :filter-class="$dealerFilterButtonClass" />
+                        </div>
+                        <x-listing-sort :selected="$selectedSort" />
+                    </div>
+                </div>
+
+                <div class="flex flex-col p-4 sm:p-6 lg:px-0 lg:pb-0 lg:pt-4" data-dealer-stock-list>
                     @include('services.partials.service_cards_horizontal', ['services' => $services])
                 </div>
             </div>
         </div>
     </section>
+
+    <script type="application/json" id="dealer-stock-filter-data">@json($dealerFilterData)</script>
 
     @if($hasDealerDescription)
         <section id="dealer-about" class="scroll-mt-24 rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-[#303033] dark:bg-[#18181B] sm:p-6">
@@ -491,22 +549,6 @@
     @endif
 </div>
 
-@if($primaryPhone)
-    <div class="fixed inset-x-0 bottom-0 z-[60] border-t border-gray-200 bg-white/95 p-3 shadow-2xl backdrop-blur dark:border-[#333] dark:bg-[#18181B]/95 lg:hidden">
-        <div class="grid grid-cols-2 gap-2">
-            <a href="tel:{{ $primaryPhoneHref }}" class="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#C81424] text-sm font-black uppercase text-white">
-                <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106a1.125 1.125 0 00-1.173.417l-.970 1.293a1.125 1.125 0 01-1.210.380 12.035 12.035 0 01-7.143-7.143 1.125 1.125 0 01.380-1.210l1.293-.970a1.125 1.125 0 00.417-1.173L6.963 3.102A1.125 1.125 0 005.872 2.25H4.5A2.25 2.25 0 002.25 4.5v2.25z"/>
-                </svg>
-                Sună
-            </a>
-            <a href="#dealer-listings" class="inline-flex h-12 items-center justify-center rounded-xl border border-gray-200 bg-white text-sm font-black uppercase text-gray-900 dark:border-[#333] dark:bg-[#202024] dark:text-white">
-                Anunțuri
-            </a>
-        </div>
-    </div>
-@endif
-
 @if(count($galleryUrls))
     <div id="dealerGalleryModal" class="fixed inset-0 z-[80] hidden bg-black/90 text-white" aria-modal="true" role="dialog" aria-label="Galerie parc auto">
         <button type="button" onclick="closeDealerGallery()" class="absolute right-4 top-4 z-[90] flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-3xl leading-none text-white transition hover:bg-white/20" aria-label="Închide galeria">
@@ -548,8 +590,6 @@
 <script>
 const dealerGalleryImages = @json($galleryUrls);
 const dealerGalleryAltBase = @json($dealerDisplayName);
-const dealerCarData = @json($carData ?? []);
-const initialDealerModelId = @json((string) $selectedModelId);
 let dealerGalleryIndex = 0;
 let dealerMobileGalleryIndex = 0;
 let dealerMobileGalleryTouchStartX = 0;
@@ -646,66 +686,6 @@ document.addEventListener('keydown', function (event) {
 });
 
 document.addEventListener('DOMContentLoaded', function () {
-    window.iaCombobox?.init(document);
-
-    const brandFilter = document.getElementById('brand-filter');
-    const modelFilter = document.getElementById('model-filter');
-
-    function setDealerComboboxPlaceholder(el, placeholder) {
-        const instance = window.iaCombobox?.get(el);
-        const root = instance?.root || el?.closest?.('[data-combobox]');
-        const input = root?.querySelector('[data-combobox-input]');
-
-        if (root) {
-            root.dataset.comboboxPlaceholder = placeholder;
-        }
-
-        if (instance) {
-            instance.placeholder = placeholder;
-        }
-
-        if (input) {
-            input.placeholder = placeholder;
-        }
-    }
-
-    function setDealerModelOptions(brandId, selectedModelId = '') {
-        if (!modelFilter) return;
-
-        const models = dealerCarData[String(brandId || '')] || [];
-
-        if (!brandId) {
-            setDealerComboboxPlaceholder(modelFilter, 'Alege marca');
-            window.iaCombobox?.setOptions(modelFilter, [], '', { dispatch: false });
-            window.iaCombobox?.disable(modelFilter);
-            return;
-        }
-
-        if (!models.length) {
-            setDealerComboboxPlaceholder(modelFilter, 'Nu sunt modele');
-            window.iaCombobox?.setOptions(modelFilter, [], '', { dispatch: false });
-            window.iaCombobox?.disable(modelFilter);
-            return;
-        }
-
-        setDealerComboboxPlaceholder(modelFilter, 'Toate modelele');
-        window.iaCombobox?.setOptions(modelFilter, models.map((model) => ({
-            value: model.id,
-            label: model.name,
-            name: model.name,
-            slug: model.slug || '',
-        })), selectedModelId, { dispatch: false });
-        window.iaCombobox?.enable(modelFilter);
-    }
-
-    if (brandFilter && modelFilter) {
-        setDealerModelOptions(brandFilter.value, initialDealerModelId);
-
-        brandFilter.addEventListener('change', function () {
-            setDealerModelOptions(this.value);
-        });
-    }
-
     const modal = document.getElementById('dealerGalleryModal');
     const touchArea = document.getElementById('dealerGalleryTouchArea');
     const mobileGalleryTouchArea = document.getElementById('dealerMobileGalleryTouchArea');

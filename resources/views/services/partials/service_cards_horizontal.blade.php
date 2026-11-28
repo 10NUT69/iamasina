@@ -11,9 +11,7 @@
         );
 
         // 2. Logica Locație
-        $loc = $service->locality->name ?? '';
-        $jud = $service->county->name ?? '';
-        $locationLabel = $loc ? "$loc, $jud" : $jud;
+        $locationLabel = \App\Support\DealerLocation::label($service->locality?->name, $service->county?->name);
 
         // 3. Construcție Titlu (Brand + Model dacă nu există titlu custom)
         $brandName = optional($service->brandRel)->name

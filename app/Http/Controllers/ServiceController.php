@@ -13,6 +13,7 @@ use App\Models\Locality;
 use App\Models\User;
 use App\Notifications\ServicePublishedConfirmation;
 use App\Services\TemporaryServiceImages;
+use App\Support\DealerLocation;
 use App\Support\ServiceImageStorage;
 use App\Support\ServiceShowHeading;
 
@@ -33,6 +34,8 @@ use App\Models\Tractiune;
 
 use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -50,6 +53,14 @@ class ServiceController extends Controller
     private const RELATED_SERVICES_LIMIT = 12;
     private const HOMEPAGE_DEALERS_LIMIT = 12;
     private const DEALERS_PER_PAGE = 24;
+    private const DEALER_DIRECTORY_STOCK_LIMIT = 8;
+    private const LISTING_SORTS = [
+        'newest' => ['created_at', 'desc'],
+        'price_asc' => ['price_eur', 'asc'],
+        'price_desc' => ['price_eur', 'desc'],
+        'km_asc' => ['km', 'asc'],
+        'power_asc' => ['putere', 'asc'],
+    ];
 
     // ==========================================
     // 1. INDEX (NESCHIMBAT)
@@ -110,22 +121,7 @@ class ServiceController extends Controller
         $query->whereJsonLength('images', '>', 0);
     }
 
-    switch ($sort) {
-        case 'price_asc':
-            $query->orderBy('price_eur', 'asc')->orderBy('id', 'asc');
-            break;
-        case 'price_desc':
-            $query->orderBy('price_eur', 'desc')->orderBy('id', 'desc');
-            break;
-        case 'km_asc':
-            $query->orderBy('km', 'asc')->orderBy('id', 'asc');
-            break;
-        case 'power_asc':
-            $query->orderBy('putere', 'asc')->orderBy('id', 'asc');
-            break;
-        default:
-            $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
-    }
+    $this->applyListingSort($query, $sort);
 
     $this->withFavoriteStateForCurrentUser($query);
 
@@ -207,24 +203,227 @@ class ServiceController extends Controller
     ]);
 }
 
-public function dealers(Request $request)
+public function dealers(Request $request, ?string $countySlug = null, ?string $citySlug = null)
 {
-    $dealers = $this->dealerCardsQuery()
-        ->paginate(self::DEALERS_PER_PAGE)
-        ->withQueryString();
+    $directory = $this->dealerCardsQuery()
+        ->when($this->usersTableHasColumn('is_active'), fn ($query) => $query->where('is_active', true))
+        ->with([
+            'dealerCounty:id,name,slug',
+            'dealerLocality:id,county_id,name,slug',
+            'dealerLocality.county:id,name,slug',
+        ])->get();
 
-    $dealerActiveServicesTotal = Service::query()
-        ->where('status', 'active')
-        ->whereHas('user', fn ($userQuery) => $userQuery
-            ->where('user_type', 'dealer')
-            ->whereNotNull('company_name')
-            ->where('company_name', '!=', ''))
-        ->count();
+    $nationalDealerTotal = $directory->count();
+    $dealerPlaces = $directory->mapWithKeys(fn (User $dealer) => [$dealer->id => $this->dealerDirectoryPlace($dealer)]);
+    $counties = $dealerPlaces->whereNotNull('countySlug')->groupBy('countySlug', preserveKeys: true);
+    $county = $countySlug !== null ? $counties->get($countySlug) : null;
+    abort_if($countySlug !== null && $county === null, 404);
+
+    $localitiesByCounty = $counties->map(fn ($places) => $places->whereNotNull('citySlug')->groupBy('citySlug', preserveKeys: true));
+    $locality = $citySlug !== null ? $localitiesByCounty->get($countySlug)?->get($citySlug) : null;
+    abort_if($citySlug !== null && $locality === null, 404);
+
+    [$countyLinks, $localityLinks] = $this->dealerDirectoryLocationLinks($counties, $localitiesByCounty);
+    $isCardsFragment = $countySlug === null && $request->query('fragment') === 'dealer-cards';
+    $searchInput = $request->query('q');
+    $search = is_string($searchInput) ? Str::limit(Str::squish($searchInput), 120, '') : '';
+    $searchText = preg_replace('/^(?:parcuri|parc) auto /', '', $this->dealerDirectorySearchText($search));
+    $searchTerms = $searchText !== '' ? explode(' ', $searchText) : [];
+
+    if ($searchTerms !== []) {
+        $locationUrl = $this->dealerDirectorySearchUrl($searchText, $countyLinks, $localityLinks, $countySlug);
+        if ($locationUrl !== null) {
+            return redirect()->to($locationUrl);
+        }
+
+        if ($countySlug !== null) {
+            return redirect()->route('dealers.index', ['q' => $search]);
+        }
+    } elseif (is_string($searchInput) && !$isCardsFragment) {
+        return redirect()->route('dealers.index');
+    }
+
+    $selectedPlace = $locality ?? $county;
+    if ($selectedPlace !== null) {
+        $directory = $directory->only($selectedPlace->keys()->all());
+    }
+
+    $directory->load([
+        'services' => fn ($query) => $query->select('id', 'user_id', 'images', 'price_value', 'currency')
+            ->where('status', 'active')
+            ->whereJsonLength('images', '>', 0)
+            ->latest('created_at')
+            ->orderByDesc('id')
+            ->limit(3),
+    ]);
+
+    $page = LengthAwarePaginator::resolveCurrentPage();
+    $dealers = (new LengthAwarePaginator(
+        $directory->forPage($page, self::DEALERS_PER_PAGE),
+        $directory->count(),
+        self::DEALERS_PER_PAGE,
+        $page,
+        ['path' => $request->url()]
+    ))->withQueryString();
+
+    $dealerCards = $directory->map(function (User $dealer) use ($dealerPlaces, $searchTerms) {
+        $name = Str::squish($dealer->company_name ?: $dealer->name ?: '') ?: 'Parc auto';
+        $place = $dealerPlaces[$dealer->id];
+        $keywords = $this->dealerDirectorySearchText(implode(' ', [$name, $place['label'], $place['citySlug'], $place['countySlug']]));
+
+        return [
+            'id' => $dealer->id,
+            'name' => $name,
+            'location' => $place['label'],
+            'url' => $dealer->dealer_public_url ?: route('cars.index', ['seller_type' => 'dealer']),
+            'logo' => $dealer->dealer_logo_url,
+            'stockCount' => (int) $dealer->active_services_count,
+            'previews' => $dealer->services,
+            'searchText' => $keywords,
+            'matchesSearch' => $searchTerms === [] || Str::containsAll($keywords, $searchTerms),
+        ];
+    });
+
+    if ($isCardsFragment) {
+        return response()->view('services.partials.dealer-directory-cards', [
+            'dealers' => $dealers,
+            'dealerCards' => $dealerCards,
+            'hasSearch' => $searchTerms !== [],
+        ])->header('X-Robots-Tag', 'noindex');
+    }
+
+    $stockQuery = Service::query()->where('services.status', 'active')->whereIntegerInRaw('services.user_id', $directory->modelKeys());
+    $recentStock = (clone $stockQuery)->select($this->listingServiceCardColumns())
+        ->with($this->listingServiceCardRelations());
+    $this->applyListingSort($recentStock, 'newest');
+    $this->withFavoriteStateForCurrentUser($recentStock);
+
+    $countyName = $county?->first()['county'];
+    $cityName = $locality?->first()['city'];
 
     return view('services.dealers', [
         'dealers' => $dealers,
-        'dealerActiveServicesTotal' => $dealerActiveServicesTotal,
+        'dealerCards' => $dealerCards,
+        'dealerPlaces' => $dealerPlaces,
+        'nationalDealerTotal' => $nationalDealerTotal,
+        'countyLinks' => $countyLinks,
+        'localityLinks' => $localityLinks,
+        'search' => $search,
+        'hasSearch' => $searchTerms !== [],
+        'countySlug' => $countySlug,
+        'citySlug' => $citySlug,
+        'countyName' => $countyName,
+        'cityName' => $cityName,
+        'locationLabel' => DealerLocation::label($cityName, $countyName),
+        'dealerActiveServicesTotal' => (int) $directory->sum('active_services_count'),
+        'recentDealerStock' => $recentStock->limit(self::DEALER_DIRECTORY_STOCK_LIMIT)->get(),
+        'localStockFacts' => $selectedPlace !== null ? $this->dealerDirectoryStockFacts($stockQuery, $dealerCards) : null,
     ]);
+}
+
+private function dealerDirectoryLocationLinks(Collection $counties, Collection $localitiesByCounty): array
+{
+    $countyLinks = $counties->map(fn ($places, $slug) => [
+        'name' => $places->first()['county'],
+        'count' => $places->count(),
+        'url' => route('dealers.county', ['countySlug' => $slug]),
+    ])->sortBy([['count', 'desc'], ['name', 'asc']]);
+
+    $localityLinks = $localitiesByCounty->flatMap(function ($localities, $countySlug) {
+        return $localities->map(function ($places, $citySlug) use ($countySlug) {
+            $place = $places->first();
+
+            return [
+                'name' => $place['city'],
+                'label' => $place['label'],
+                'county' => $place['county'],
+                'countySlug' => $countySlug,
+                'citySlug' => $citySlug,
+                'url' => route('dealers.locality', ['countySlug' => $countySlug, 'citySlug' => $citySlug]),
+            ];
+        })->values();
+    })->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+    return [$countyLinks, $localityLinks];
+}
+
+private function dealerDirectorySearchText(string $value): string
+{
+    return trim(preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii($value))));
+}
+
+private function dealerDirectorySearchUrl(string $searchText, Collection $countyLinks, Collection $localityLinks, ?string $currentCountySlug): ?string
+{
+    $searchSlug = str_replace(' ', '-', $searchText);
+    $county = $countyLinks->get($searchSlug)
+        ?? $countyLinks->first(fn ($link) => Str::slug($link['name']) === $searchSlug);
+    if ($county !== null) {
+        return $county['url'];
+    }
+
+    $matches = $localityLinks->filter(fn ($link) => in_array($searchSlug, [
+        $link['citySlug'],
+        Str::slug($link['name']),
+        Str::slug($link['label']),
+        Str::slug($link['county'] . ' ' . $link['name']),
+    ], true));
+    $locality = $matches->count() === 1 ? $matches->first() : $matches->firstWhere('countySlug', $currentCountySlug);
+
+    return $locality['url'] ?? null;
+}
+
+private function dealerDirectoryPlace(User $dealer): array
+{
+    $locality = $dealer->dealerLocality;
+    $county = $dealer->dealerCounty ?: $locality?->county;
+    $dealer->setRelation('dealerCounty', $county);
+
+    $countyName = $county?->name ?: Str::title(Str::squish((string) $dealer->county));
+    $cityName = $locality?->name ?: DealerLocation::localityName(Str::title((string) $dealer->city), $countyName);
+
+    // Reuse the existing route segments for accounts with legacy location text.
+    [, $countyPathSlug, $cityPathSlug] = array_pad(explode('/', trim((string) $dealer->dealer_public_path, '/')), 3, null);
+
+    return [
+        'county' => $countyName,
+        'city' => $cityName,
+        'countySlug' => $countyName !== '' ? ($county?->slug ?: $countyPathSlug) : null,
+        'citySlug' => $cityName !== '' ? ($locality?->slug ?: $cityPathSlug) : null,
+        'label' => DealerLocation::label($cityName, $countyName),
+    ];
+}
+
+private function dealerDirectoryStockFacts(Builder $stockQuery, Collection $dealerCards): array
+{
+    $brandSources = ["NULLIF(TRIM(car_brands.name), '')", "NULLIF(TRIM(generation_brand.name), '')"];
+    if ($this->servicesTableHasColumn('brand')) {
+        $brandSources[] = "NULLIF(TRIM(services.brand), '')";
+    }
+
+    $brand = 'COALESCE(' . implode(', ', $brandSources) . ')';
+    $topBrands = (clone $stockQuery)
+        ->leftJoin('car_brands', 'services.brand_id', '=', 'car_brands.id')
+        ->leftJoin('car_generations', 'services.car_generation_id', '=', 'car_generations.id')
+        ->leftJoin('car_models', 'car_generations.car_model_id', '=', 'car_models.id')
+        ->leftJoin('car_brands as generation_brand', 'car_models.car_brand_id', '=', 'generation_brand.id')
+        ->whereRaw("$brand IS NOT NULL")
+        ->selectRaw("MIN($brand) AS brand_name, COUNT(*) AS stock_count")
+        ->groupByRaw("LOWER($brand)")
+        ->orderByDesc('stock_count')
+        ->orderBy('brand_name')
+        ->limit(3)
+        ->get()
+        ->pluck('brand_name');
+
+    $minimumPrice = (clone $stockQuery)
+        ->selectRaw("MIN(CASE WHEN price_eur > 0 THEN price_eur WHEN UPPER(currency) = 'EUR' AND price_value > 0 THEN price_value END) AS minimum_price")
+        ->value('minimum_price');
+
+    return [
+        'topDealers' => $dealerCards->sortByDesc('stockCount')->take(3)->pluck('name')->implode(', '),
+        'topBrands' => $topBrands,
+        'minimumPrice' => $minimumPrice !== null ? (float) $minimumPrice : null,
+    ];
 }
 
 public function showDealerPortfolio(Request $request, string $countySlug, string $citySlug, string $dealerSlug)
@@ -256,62 +455,10 @@ public function showDealerPortfolio(Request $request, string $countySlug, string
         ->where('status', 'active')
         ->where('user_id', $dealer->id);
 
-    $brandIds = (clone $baseQuery)
-        ->whereNotNull('brand_id')
-        ->distinct()
-        ->pluck('brand_id')
-        ->filter()
-        ->map(fn ($id) => (int) $id)
-        ->unique()
-        ->values();
+    $stockFilters = $this->dealerStockFilters($baseQuery, $request);
+    ['selectedBrandId' => $selectedBrandId, 'selectedModelId' => $selectedModelId] = $stockFilters;
 
-    $brands = CarBrand::query()
-        ->whereIn('id', $brandIds)
-        ->ordered()
-        ->get(['id', 'name', 'slug']);
-
-    $selectedBrandId = $request->integer('brand_id') ?: null;
-    if ($selectedBrandId && ! $brandIds->contains($selectedBrandId)) {
-        $selectedBrandId = null;
-    }
-
-    $modelIds = (clone $baseQuery)
-        ->whereNotNull('model_id')
-        ->distinct()
-        ->pluck('model_id')
-        ->filter()
-        ->map(fn ($id) => (int) $id)
-        ->unique()
-        ->values();
-
-    $availableModels = CarModel::query()
-        ->whereIn('id', $modelIds)
-        ->whereIn('car_brand_id', $brandIds)
-        ->ordered()
-        ->get(['id', 'car_brand_id', 'name', 'slug']);
-
-    $carData = $availableModels
-        ->groupBy('car_brand_id')
-        ->map(fn ($models) => $models
-            ->map(fn ($model) => [
-                'id' => $model->id,
-                'name' => $model->name,
-                'slug' => $model->slug,
-            ])
-            ->values()
-        )
-        ->toArray();
-
-    $models = $selectedBrandId
-        ? $availableModels->where('car_brand_id', $selectedBrandId)->values()
-        : collect();
-
-    $selectedModelId = $selectedBrandId ? ($request->integer('model_id') ?: null) : null;
-    if ($selectedModelId && ! $models->pluck('id')->contains($selectedModelId)) {
-        $selectedModelId = null;
-    }
-
-    $servicesQuery = Service::with([
+    $servicesQuery = (clone $baseQuery)->with([
         'county',
         'locality',
         'category',
@@ -321,37 +468,42 @@ public function showDealerPortfolio(Request $request, string $countySlug, string
         'brandRel',
         'modelRel',
         'normaPoluare',
-    ])
-        ->where('status', 'active')
-        ->where('user_id', $dealer->id);
+    ]);
 
-    if ($selectedBrandId) {
-        $servicesQuery->where('brand_id', $selectedBrandId);
-    }
-
-    if ($selectedModelId) {
-        $servicesQuery->where('model_id', $selectedModelId);
-    }
-
-    $totalCount = $servicesQuery->count();
-
+    $this->applyDealerStockFilters($servicesQuery, $selectedBrandId, $selectedModelId);
     $this->withFavoriteStateForCurrentUser($servicesQuery);
 
-    $services = $servicesQuery
-        ->orderBy('created_at', 'desc')
-        ->get();
+    $selectedSort = $this->applyListingSort($servicesQuery, $request->query('sort'));
+    $services = $servicesQuery->get();
+
+    $totalCount = $services->count();
+    $dealerDisplayName = Str::squish($dealer->company_name ?: $dealer->name ?: '') ?: 'Parc auto';
+    $selectionText = $selectedBrandId ? ' conform selecției tale' : '';
+    $dealerOffer = ' în oferta ' . $dealerDisplayName;
+    $stockHeadingLabel = match ($totalCount) {
+        0 => $selectedBrandId ? 'Nu am găsit autoturisme' . $selectionText . $dealerOffer : 'Momentan nu sunt autoturisme' . $dealerOffer,
+        1 => 'Am găsit un autoturism' . $selectionText . $dealerOffer,
+        default => 'Am găsit ' . number_format($totalCount, 0, ',', '.') . ' autoturisme'
+            . $selectionText . $dealerOffer,
+    };
+
+    if ($request->expectsJson()) {
+        return response()->json([
+            'html' => view('services.partials.service_cards_horizontal', ['services' => $services])->render(),
+            'heading' => $stockHeadingLabel,
+        ]);
+    }
 
     return view('services.dealer-portfolio', [
         'dealer' => $dealer,
+        'dealerDisplayName' => $dealerDisplayName,
         'dealerCounty' => $dealerCounty,
         'dealerLocality' => $dealerLocality,
         'services' => $services,
         'totalCount' => $totalCount,
-        'brands' => $brands,
-        'models' => $models,
-        'carData' => $carData,
-        'selectedBrandId' => $selectedBrandId,
-        'selectedModelId' => $selectedModelId,
+        'stockHeadingLabel' => $stockHeadingLabel,
+        'selectedSort' => $selectedSort,
+        ...$stockFilters,
     ]);
 }
 
@@ -883,6 +1035,78 @@ public function indexAutoPath(
         ]);
     }
 
+    private function applyListingSort(Builder $query, mixed $sort): string
+    {
+        $sort = is_string($sort) && isset(self::LISTING_SORTS[$sort]) ? $sort : 'newest';
+        [$column, $direction] = self::LISTING_SORTS[$sort];
+
+        $query->orderBy($column, $direction)->orderBy('id', $direction);
+
+        return $sort;
+    }
+
+    private function dealerStockFilters(Builder $stock, Request $request): array
+    {
+        $stockCounts = (clone $stock)
+            ->select('brand_id', 'model_id')
+            ->selectRaw('COUNT(*) as stock_count')
+            ->groupBy('brand_id', 'model_id')
+            ->get();
+
+        $activeStockCount = (int) $stockCounts->sum('stock_count');
+        $countsByBrand = $stockCounts->whereNotNull('brand_id')->groupBy('brand_id');
+        $brandCounts = $countsByBrand->map(fn ($counts) => (int) $counts->sum('stock_count'));
+        $modelCountsByBrand = $countsByBrand->map(fn ($counts) => $counts->whereNotNull('model_id')->pluck('stock_count', 'model_id'));
+
+        $stockOption = static fn ($item, $count) => [
+            'value' => $item->id,
+            'name' => $item->name,
+            'label' => $item->name . ' (' . number_format($count, 0, ',', '.') . ')',
+            'count' => (int) $count,
+        ];
+
+        $brands = CarBrand::query()
+            ->whereIn('id', $brandCounts->keys())
+            ->ordered()
+            ->get(['id', 'name'])
+            ->map(fn ($brand) => $stockOption($brand, $brandCounts[$brand->id]));
+
+        $selectedBrandId = $request->integer('brand_id') ?: null;
+        if ($selectedBrandId && ! $brands->contains('value', $selectedBrandId)) {
+            $selectedBrandId = null;
+        }
+
+        $carData = CarModel::query()
+            ->whereIn('id', $stockCounts->pluck('model_id')->filter()->unique())
+            ->whereIn('car_brand_id', $brandCounts->keys())
+            ->ordered()
+            ->get(['id', 'car_brand_id', 'name'])
+            ->filter(fn ($model) => isset($modelCountsByBrand[$model->car_brand_id][$model->id]))
+            ->groupBy('car_brand_id')
+            ->map(fn ($models) => $models
+                ->map(fn ($model) => $stockOption($model, $modelCountsByBrand[$model->car_brand_id][$model->id]))
+                ->values());
+
+        $models = $carData->get($selectedBrandId, collect());
+        $selectedModelId = $selectedBrandId ? ($request->integer('model_id') ?: null) : null;
+        if ($selectedModelId && ! $models->contains('value', $selectedModelId)) {
+            $selectedModelId = null;
+        }
+
+        return compact('activeStockCount', 'brands', 'models', 'carData', 'selectedBrandId', 'selectedModelId');
+    }
+
+    private function applyDealerStockFilters(Builder $query, ?int $brandId, ?int $modelId): void
+    {
+        if ($brandId) {
+            $query->where('brand_id', $brandId);
+        }
+
+        if ($modelId) {
+            $query->where('model_id', $modelId);
+        }
+    }
+
     private function servicesTableHasColumn(string $column): bool
     {
         static $columns = null;
@@ -908,15 +1132,12 @@ public function indexAutoPath(
 
     private function dealerCardsQuery()
     {
-        $query = User::query()
+        $query = $this->dealerDirectoryUsers()
             ->select($this->dealerCardColumns())
             ->with([
                 'dealerCounty:id,slug',
                 'dealerLocality:id,county_id,slug',
             ])
-            ->where('user_type', 'dealer')
-            ->whereNotNull('company_name')
-            ->where('company_name', '!=', '')
             ->whereHas('services', fn ($servicesQuery) => $servicesQuery->where('status', 'active'))
             ->withCount([
                 'services as active_services_count' => fn ($servicesQuery) => $servicesQuery->where('status', 'active'),
@@ -930,6 +1151,14 @@ public function indexAutoPath(
             ->orderByDesc('active_services_count')
             ->orderBy('company_name')
             ->orderBy('id');
+    }
+
+    private function dealerDirectoryUsers(): Builder
+    {
+        return User::query()
+            ->where('user_type', 'dealer')
+            ->whereNotNull('company_name')
+            ->where('company_name', '!=', '');
     }
 
     private function dealerCardColumns(): array

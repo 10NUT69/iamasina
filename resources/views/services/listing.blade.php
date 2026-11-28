@@ -263,19 +263,7 @@
                 </p>
             </div>
 
-            <div id="filters-overlay" class="fixed inset-0 bg-black/40 z-[1000] hidden lg:hidden"></div>
-            <div id="filters-panel"
-                 class="fixed inset-0 z-[1001] hidden pointer-events-none lg:static lg:block lg:z-auto lg:pointer-events-auto">
-                <div class="filters-panel-sheet pointer-events-auto bg-white dark:bg-[#1E1E1E] h-full lg:h-auto w-full max-w-md lg:max-w-none lg:rounded-2xl lg:shadow-md border border-gray-200 dark:border-[#333333] overflow-y-auto lg:overflow-visible">
-                    <div class="sticky top-0 z-20 flex items-center justify-between px-4 py-2.5 border-b border-gray-200 bg-white dark:bg-[#1E1E1E] dark:border-[#333333] lg:hidden">
-                        <h2 class="text-lg font-bold text-gray-900 dark:text-white">Filtrează</h2>
-                        <button type="button" id="close-filters" class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 shadow-sm transition hover:border-[#C81424] hover:text-[#C81424] dark:border-[#333333] dark:bg-[#2d2d2d] dark:text-gray-200">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
-                            </svg>
-                        </button>
-                    </div>
-
+            <x-listing-filter-panel>
                     <form id="search-form" class="space-y-3 p-3 sm:space-y-4 sm:p-4">
                         @php
                             $selectedSellerType = in_array(request('seller_type'), ['all', 'individual', 'dealer'], true)
@@ -317,75 +305,6 @@
                             $selectedModelId = request('model_id', $currentModelId);
                             $selectedCountyId = request('county_id', optional($currentCounty)->id);
                             $selectedLocalityId = request('locality_id', optional($currentLocality)->id);
-
-                            $listingYearOptions = collect(range((int) now()->year, 1990))
-                                ->map(fn ($year) => ['value' => $year, 'label' => (string) $year])
-                                ->all();
-                            $listingKmOptions = collect([
-                                5000, 10000, 20000, 35000, 50000, 75000, 100000, 125000,
-                                150000, 170000, 175000, 180000, 200000, 250000,
-                            ])->map(fn ($km) => [
-                                'value' => $km,
-                                'label' => number_format($km, 0, ',', '.') . ' km',
-                            ])->all();
-                            $listingPriceOptions = collect([
-                                1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500,
-                                5000, 6000, 7000, 8000, 9000, 10000, 12000, 15000,
-                                20000, 25000, 30000, 35000, 40000, 45000, 50000, 100000,
-                            ])->map(fn ($price) => [
-                                'value' => $price,
-                                'label' => number_format($price, 0, ',', '.') . ' €',
-                            ])->all();
-                            $numericFilterGroups = [
-                                [
-                                    [
-                                        'id' => 'year-min',
-                                        'name' => 'year_min',
-                                        'placeholder' => 'Anul de la',
-                                        'value' => request('year_min', request('an_min')),
-                                        'options' => $listingYearOptions,
-                                    ],
-                                    [
-                                        'id' => 'year-max',
-                                        'name' => 'year_max',
-                                        'placeholder' => 'Anul până la',
-                                        'value' => request('year_max', request('an_max')),
-                                        'options' => $listingYearOptions,
-                                    ],
-                                ],
-                                [
-                                    [
-                                        'id' => 'km-min',
-                                        'name' => 'km_min',
-                                        'placeholder' => 'Km de la',
-                                        'value' => request('km_min'),
-                                        'options' => $listingKmOptions,
-                                    ],
-                                    [
-                                        'id' => 'km-max',
-                                        'name' => 'km_max',
-                                        'placeholder' => 'Km până la',
-                                        'value' => request('km_max'),
-                                        'options' => $listingKmOptions,
-                                    ],
-                                ],
-                                [
-                                    [
-                                        'id' => 'price-min',
-                                        'name' => 'price_min',
-                                        'placeholder' => 'Preț de la',
-                                        'value' => request('price_min', request('pret_min')),
-                                        'options' => $listingPriceOptions,
-                                    ],
-                                    [
-                                        'id' => 'price-max',
-                                        'name' => 'price_max',
-                                        'placeholder' => 'Preț până la',
-                                        'value' => request('price_max', request('pret_max')),
-                                        'options' => $listingPriceOptions,
-                                    ],
-                                ],
-                            ];
                         @endphp
 
                         <div class="grid grid-cols-2 gap-2">
@@ -412,22 +331,7 @@
                             />
                         </div>
 
-                        @foreach($numericFilterGroups as $numericFilterGroup)
-                            <div class="grid grid-cols-2 gap-2">
-                                @foreach($numericFilterGroup as $numericFilter)
-                                    <x-combobox
-                                        :id="$numericFilter['id']"
-                                        :name="$numericFilter['name']"
-                                        :label="$numericFilter['placeholder']"
-                                        :placeholder="$numericFilter['placeholder']"
-                                        :options="$numericFilter['options']"
-                                        :selected="$numericFilter['value']"
-                                        :searchable="false"
-                                        class="listing-filter"
-                                    />
-                                @endforeach
-                            </div>
-                        @endforeach
+                        @include('services.partials.listing-range-filters')
 
                         <div class="grid grid-cols-2 gap-2">
                             <x-combobox
@@ -506,8 +410,7 @@
                             </button>
                         </div>
                     </form>
-                </div>
-            </div>
+            </x-listing-filter-panel>
         </aside>
 
         <div class="min-w-0 flex-1">
@@ -527,25 +430,8 @@
             @endphp
 
             <div id="listing-actions-bar" class="sticky z-40 -mx-4 mb-4 bg-[#f6f7fb]/95 px-4 py-2.5 shadow-sm ring-1 ring-gray-200/80 backdrop-blur dark:bg-[#121212]/95 dark:ring-gray-800 sm:-mx-6 sm:px-6 lg:static lg:top-auto lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:ring-0 lg:backdrop-blur-0">
-                <div class="listing-actions-row grid grid-cols-[0.58fr_0.68fr_0.74fr_1.5fr] items-stretch gap-2 lg:flex lg:items-center lg:justify-between lg:gap-3">
-                    <button type="button" id="scroll-to-listing-top"
-                        class="{{ $listingActionButtonPassiveClass }} lg:hidden">
-                        <span class="shrink-0 text-base leading-none">↑</span>
-                        <span class="listing-action-label">Sus</span>
-                    </button>
-
-                    <button type="button" id="open-filters"
-                        class="{{ $listingActionButtonClass }} lg:hidden">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M4 7h10" />
-                            <path d="M18 7h2" />
-                            <path d="M16 5v4" />
-                            <path d="M4 17h2" />
-                            <path d="M10 17h10" />
-                            <path d="M8 15v4" />
-                        </svg>
-                        <span class="listing-action-label">Filtre</span>
-                    </button>
+                <div class="listing-actions-row lg:flex lg:items-center lg:justify-between lg:gap-3">
+                    <x-listing-filter-buttons :back-class="$listingActionButtonPassiveClass" :filter-class="$listingActionButtonClass" />
                     <button type="button" id="save-search-btn"
                         class="{{ $listingActionButtonClass }} listing-action-button--save-search lg:w-auto lg:px-3 lg:text-sm">
                         <span class="listing-action-label">
@@ -554,24 +440,7 @@
                         </span>
                     </button>
 
-                    <div class="listing-sort-compact min-w-0 lg:ml-auto lg:flex lg:w-auto lg:items-center lg:gap-2">
-                        <x-combobox
-                            id="sort-select"
-                            name="sort_select"
-                            label="Sortare"
-                            placeholder="Sortare"
-                            :options="[
-                                ['value' => 'newest', 'label' => 'Recomandată'],
-                                ['value' => 'price_asc', 'label' => 'Ieftine'],
-                                ['value' => 'price_desc', 'label' => 'Scumpe'],
-                                ['value' => 'km_asc', 'label' => 'Km crescător'],
-                                ['value' => 'power_asc', 'label' => 'Putere crescător'],
-                            ]"
-                            :selected="request('sort') ?: 'newest'"
-                            :searchable="false"
-                            class="listing-filter listing-sort-combobox w-full lg:w-56"
-                        />
-                    </div>
+                    <x-listing-sort :selected="request('sort') ?: 'newest'" />
                 </div>
             </div>
 
@@ -682,7 +551,6 @@
         yearMax: document.getElementById('year-max'),
         sort: document.getElementById('sort-select'),
         saveSearch: document.getElementById('save-search-btn'),
-        scrollTopBtn: document.getElementById('scroll-to-listing-top'),
         resetBtn: document.getElementById('reset-btn'),
         container: document.getElementById('services-container'),
         loader: document.getElementById('loading-indicator'),
@@ -1696,143 +1564,8 @@
             });
         });
 
-        const filterOverlay = document.getElementById('filters-overlay');
-        const filterPanel = document.getElementById('filters-panel');
-        const openFilters = document.getElementById('open-filters');
-        const closeFilters = document.getElementById('close-filters');
+        closeMobileFilters = window.initListingFilterPanel?.(closeCustomSelects) ?? closeMobileFilters;
         const sellerButtons = document.querySelectorAll('[data-seller-filter]');
-        const filterPortalAnchor = filterOverlay?.parentNode && filterPanel
-            ? document.createComment('filters-panel-portal')
-            : null;
-
-        if (filterPortalAnchor && filterOverlay?.parentNode) {
-            filterOverlay.parentNode.insertBefore(filterPortalAnchor, filterOverlay);
-        }
-
-        const nav = document.getElementById('main-nav');
-        let cachedNavHeight = nav ? Math.ceil(nav.offsetHeight) : 56;
-        let currentMobileFiltersTop = cachedNavHeight;
-
-        const applyMobileFiltersOffset = () => {
-            document.documentElement.style.setProperty('--mobile-filters-top', `${Math.max(0, currentMobileFiltersTop)}px`);
-        };
-
-        const measureMobileFiltersTop = () => {
-            if (!nav) {
-                return cachedNavHeight;
-            }
-
-            const rect = nav.getBoundingClientRect();
-            const viewportHeight = window.visualViewport?.height || window.innerHeight || document.documentElement.clientHeight || cachedNavHeight;
-
-            return Math.max(0, Math.min(Math.ceil(rect.bottom), Math.ceil(viewportHeight)));
-        };
-
-        const setMobileFiltersOffset = (height = null) => {
-            if (height !== null) {
-                cachedNavHeight = height;
-            } else if (nav) {
-                cachedNavHeight = Math.ceil(nav.offsetHeight) || cachedNavHeight;
-            }
-
-            currentMobileFiltersTop = measureMobileFiltersTop();
-            applyMobileFiltersOffset();
-        };
-
-        const filtersArePortaled = () => (
-            filterOverlay?.parentNode === document.body || filterPanel?.parentNode === document.body
-        );
-
-        const portalMobileFilters = () => {
-            if (!filterOverlay || !filterPanel || !mobileQuery.matches || filtersArePortaled()) {
-                return;
-            }
-
-            document.body.appendChild(filterOverlay);
-            document.body.appendChild(filterPanel);
-        };
-
-        const restoreMobileFilters = () => {
-            if (!filterOverlay || !filterPanel || !filterPortalAnchor?.parentNode || !filtersArePortaled()) {
-                return;
-            }
-
-            const originalParent = filterPortalAnchor.parentNode;
-            originalParent.insertBefore(filterOverlay, filterPortalAnchor.nextSibling);
-            originalParent.insertBefore(filterPanel, filterOverlay.nextSibling);
-        };
-
-        closeMobileFilters = () => {
-            filterOverlay?.classList.add('hidden');
-            filterPanel?.classList.add('hidden');
-            filterPanel?.querySelector('.filters-panel-sheet')?.style.removeProperty('--ia-filter-open-listbox-space');
-            document.body.style.overflow = '';
-            closeCustomSelects();
-            restoreMobileFilters();
-            setMobileFiltersOffset();
-        };
-
-        const openMobileFilters = () => {
-            portalMobileFilters();
-            filterOverlay?.classList.remove('hidden');
-            filterPanel?.classList.remove('hidden');
-            const filterSheet = filterPanel?.querySelector('.filters-panel-sheet');
-
-            filterSheet?.style.removeProperty('--ia-filter-open-listbox-space');
-            filterSheet?.scrollTo({ top: 0 });
-            document.body.style.overflow = 'hidden';
-        };
-
-        if (openFilters && filterOverlay && filterPanel) {
-            openFilters.addEventListener('click', openMobileFilters);
-        }
-
-        domElements.scrollTopBtn?.addEventListener('click', () => {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-
-        [filterOverlay, closeFilters].forEach((el) => {
-            if (el) {
-                el.addEventListener('click', closeMobileFilters);
-            }
-        });
-
-        filterPanel?.addEventListener('click', (event) => {
-            if (event.target === filterPanel) {
-                closeMobileFilters();
-            }
-        });
-
-        document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && !filterPanel?.classList.contains('hidden')) {
-                closeMobileFilters();
-            }
-        });
-
-        mobileQuery.addEventListener?.('change', (event) => {
-            setMobileFiltersOffset();
-            if (!event.matches) {
-                closeMobileFilters();
-            }
-        });
-
-        window.addEventListener('main-nav-visibility-change', (event) => {
-            if (Number.isFinite(Number(event.detail?.visibleHeight))) {
-                cachedNavHeight = Math.ceil(Number(event.detail.visibleHeight));
-            }
-
-            setMobileFiltersOffset();
-        });
-
-        window.addEventListener('resize', () => setMobileFiltersOffset(), { passive: true });
-        window.visualViewport?.addEventListener('resize', () => setMobileFiltersOffset(), { passive: true });
-        window.visualViewport?.addEventListener('scroll', () => setMobileFiltersOffset(), { passive: true });
-        if (nav && 'ResizeObserver' in window) {
-            new ResizeObserver((entries) => {
-                setMobileFiltersOffset(Math.ceil(entries[0].contentRect.height));
-            }).observe(nav);
-        }
-        setMobileFiltersOffset();
 
         const searchForm = document.getElementById('search-form');
         if (searchForm) {
@@ -2041,23 +1774,6 @@
         }
     }
 
-    .listing-sort-combobox .ia-combobox__control,
-    .listing-sort-combobox .ia-combobox__input {
-        cursor: default;
-    }
-
-    .listing-sort-combobox .ia-combobox__input {
-        caret-color: transparent;
-    }
-
-    .listing-sort-combobox .ia-combobox__clear {
-        display: none !important;
-    }
-
-    .listing-sort-combobox.ia-combobox.has-value .ia-combobox__input {
-        padding-right: 2.75rem !important;
-    }
-
     @media (max-width: 1023px) {
         .listing-page-shell {
             margin-top: -0.25rem;
@@ -2075,13 +1791,6 @@
         -webkit-backdrop-filter: blur(6px);
         backdrop-filter: blur(6px);
     }
-
-        .listing-actions-row {
-            display: grid;
-            grid-template-columns: minmax(0, 0.58fr) minmax(0, 0.68fr) minmax(0, 0.74fr) minmax(0, 1.5fr);
-            align-items: stretch;
-            gap: 0.5rem;
-        }
 
     .listing-action-button {
         height: auto;
@@ -2114,30 +1823,6 @@
         color: #94a3b8;
     }
 
-    .listing-sort-combobox .ia-combobox__control {
-        height: 42px;
-        border-radius: 8px;
-    }
-
-    .listing-sort-combobox .ia-combobox__floating {
-        top: 0.35rem;
-        left: 0.55rem;
-        font-size: 0.54rem;
-    }
-
-    .listing-sort-combobox .ia-combobox__input,
-    .listing-sort-combobox.ia-combobox.has-value .ia-combobox__input {
-        padding: 0.72rem 1.3rem 0 0.55rem !important;
-        font-size: 0.76rem;
-        line-height: 1.05;
-    }
-
-    .listing-sort-combobox .ia-combobox__toggle {
-        top: 0.55rem;
-        right: 0;
-        transform: none;
-    }
-
     #listing-actions-bar .truncate,
     #listing-actions-bar .custom-select-label {
         overflow: visible;
@@ -2162,23 +1847,6 @@
             right: 0;
             min-width: min(220px, calc(100vw - 2rem));
         }
-
-        #filters-overlay,
-        #filters-panel {
-            top: 0;
-            bottom: 0;
-            height: auto;
-        }
-
-        #filters-panel .filters-panel-sheet {
-            height: auto;
-            max-height: 100dvh;
-            border-bottom-left-radius: 0.75rem;
-            border-bottom-right-radius: 0.75rem;
-            border-top-left-radius: 0;
-            border-top-right-radius: 0;
-        }
-
     }
 
     @media (min-width: 640px) and (max-width: 1023px) {
@@ -2197,10 +1865,6 @@
     }
 
     @media (max-width: 390px) {
-        .listing-actions-row {
-            gap: 0.375rem;
-        }
-
         .listing-action-button {
             gap: 0.3rem;
             padding-left: 0.3rem;
@@ -2212,16 +1876,6 @@
             padding-left: 0.35rem;
             padding-right: 0.3rem;
             font-size: 0.7rem;
-        }
-
-        .listing-sort-combobox .ia-combobox__input,
-        .listing-sort-combobox.ia-combobox.has-value .ia-combobox__input {
-            padding-right: 1.15rem !important;
-            font-size: 0.72rem;
-        }
-
-        .listing-sort-combobox .ia-combobox__toggle {
-            right: -0.05rem;
         }
     }
 

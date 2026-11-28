@@ -33,6 +33,8 @@ Route::get(
     '/parcuri-auto/{countySlug}/{citySlug}/{dealerSlug}',
     [ServiceController::class, 'showDealerPortfolio']
 )->name('dealers.show');
+Route::get('/parcuri-auto/{countySlug}/{citySlug}', [ServiceController::class, 'dealers'])->name('dealers.locality');
+Route::get('/parcuri-auto/{countySlug}', [ServiceController::class, 'dealers'])->name('dealers.county');
 
 Route::get('/autoturisme/{path?}', fn () => abort(404))->where('path', '.*');
 Route::get('/anunturi-auto/{path?}', fn () => abort(404))->where('path', '.*');

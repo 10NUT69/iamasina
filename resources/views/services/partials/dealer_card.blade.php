@@ -18,21 +18,7 @@
     $dealerName = $cleanDealerCardValue($dealer->company_name ?: $dealer->name) ?: 'Parc auto';
     $dealerCity = $formatDealerLocationPart($dealer->city);
     $dealerCounty = $formatDealerLocationPart($dealer->county);
-    $dealerLocationCity = $dealerCity;
-
-    if ($dealerCity && $dealerCounty) {
-        $cityParts = array_values(array_filter(array_map('trim', explode(',', $dealerCity))));
-        $lastCityPart = end($cityParts);
-
-        if ($lastCityPart && \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($lastCityPart)) === \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii($dealerCounty))) {
-            array_pop($cityParts);
-            $dealerLocationCity = $cleanDealerCardValue(implode(', ', $cityParts)) ?: $dealerCity;
-        }
-    }
-
-    $dealerLocation = $dealerLocationCity && $dealerCounty && $dealerLocationCity !== $dealerCounty
-        ? $dealerLocationCity . ', ' . $dealerCounty
-        : ($dealerLocationCity ?: ($dealerCounty ?: 'România'));
+    $dealerLocation = \App\Support\DealerLocation::label($dealerCity, $dealerCounty) ?: 'România';
     $dealerLogoUrl = $dealer->dealer_logo_url ?? null;
     $dealerUrl = $dealer->dealer_public_url ?: route('cars.index', ['seller_type' => 'dealer']);
     $initials = collect(preg_split('/\s+/', $dealerName, -1, PREG_SPLIT_NO_EMPTY))

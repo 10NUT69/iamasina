@@ -17,7 +17,7 @@
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="iaAuto">
-    <meta property="og:url" content="{{ url()->current() }}">
+    <meta property="og:url" content="@yield('og_url', url()->current())">
     <meta property="og:title" content="@yield('meta_title', view()->hasSection('title') ? view()->getSection('title') : 'Anunțuri auto de vânzare')">
     <meta property="og:description" content="@yield('meta_description', 'Găsește anunțuri auto curate din zona ta.')">
     <meta property="og:image" content="@yield('meta_image', asset('images/social-share.webp'))">

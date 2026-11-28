@@ -1,42 +1,56 @@
 @extends('layouts.app')
 
 @php
-    $dealersCanonicalUrl = route('dealers.index');
-    $dealersPageName = 'Dealeri auto și parcuri auto pe iaAuto';
-    $dealersIntro = 'Descoperă parcuri auto și dealeri din România care publică anunțuri pe iaAuto. Intră în pagina fiecărui dealer pentru a vedea mașinile disponibile, datele de contact, fotografiile și stocul auto actualizat direct de vânzător.';
-    $dealersTotal = method_exists($dealers, 'total') ? (int) $dealers->total() : (int) $dealers->count();
-    $dealersLabel = number_format($dealersTotal, 0, ',', '.') . ' ' . ($dealersTotal === 1 ? 'dealer auto' : 'dealeri auto');
-    $activeListingsTotal = isset($dealerActiveServicesTotal) ? (int) $dealerActiveServicesTotal : null;
-    $activeListingsLabel = $activeListingsTotal !== null
-        ? number_format($activeListingsTotal, 0, ',', '.') . ' ' . ($activeListingsTotal === 1 ? 'anunț activ' : 'anunțuri active')
-        : null;
+    $isLocalDirectory = $countySlug !== null;
+    $dealersCanonicalUrl = $isLocalDirectory ? url()->current() : route('dealers.index');
+    $dealersPageName = $isLocalDirectory ? "Parcuri auto și dealeri din {$locationLabel}" : 'Parcuri auto și dealeri auto pe iaAuto';
+    $dealersTotal = $dealers->total();
+    $countLabel = static function (int $count, string $singular, string $plural) {
+        $requiresDe = $count >= 20 && ($count % 100 === 0 || $count % 100 >= 20);
+
+        return number_format($count, 0, ',', '.') . ($requiresDe ? ' de ' : ' ') . ($count === 1 ? $singular : $plural);
+    };
+    $dealerCountLabel = $countLabel($dealersTotal, 'parc auto', 'parcuri auto');
+    $carCountLabel = $countLabel($dealerActiveServicesTotal, 'mașină second hand', 'mașini second hand');
+    $metaTitle = $isLocalDirectory
+        ? "Parcuri auto {$locationLabel} – Mașini în rate, Leasing & Buyback | iaAuto"
+        : 'Parcuri auto și Dealeri auto din România - iaAuto';
+    $metaDescription = $isLocalDirectory
+        ? "Descoperă {$dealerCountLabel} din {$locationLabel}: {$carCountLabel} în stoc. Oferte cu achiziție Cash, Rate, Leasing sau Buyback pe iaAuto!"
+        : 'Parcuri auto și dealeri auto din România pe iaAuto. Vezi stocuri auto, anunțuri active, mașini de vânzare și pagini dedicate pentru fiecare dealer';
     $breadcrumbItems = [
         ['name' => 'Acasă', 'item' => route('services.index')],
-        ['name' => 'Dealeri auto', 'item' => $dealersCanonicalUrl],
+        ['name' => 'Parcuri auto', 'item' => route('dealers.index')],
     ];
 
-    $cleanDealerPageValue = static function ($value) {
-        $value = trim((string) $value);
-
-        return $value === '' ? null : trim(preg_replace('/\s+/', ' ', $value));
-    };
-
-    $formatDealerPageLocationPart = static function ($value) use ($cleanDealerPageValue) {
-        $value = $cleanDealerPageValue($value);
-
-        if ($value === null) {
-            return null;
+    if ($isLocalDirectory) {
+        $samePlaceName = \App\Support\DealerLocation::sameName($cityName, $countyName);
+        $breadcrumbItems[] = [
+            'name' => $samePlaceName ? 'Județ' : $countyName,
+            'item' => $citySlug !== null ? route('dealers.county', ['countySlug' => $countySlug]) : null,
+        ];
+        if ($citySlug !== null) {
+            $breadcrumbItems[] = ['name' => $cityName, 'item' => null];
         }
 
-        return mb_convert_case(mb_strtolower($value, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
-    };
+        $directoryBreadcrumbSchema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => collect($breadcrumbItems)->map(fn ($crumb, $index) => [
+                '@type' => 'ListItem',
+                'position' => $index + 1,
+                'name' => $crumb['name'],
+                'item' => $crumb['item'] ?? $dealersCanonicalUrl,
+            ])->all(),
+        ];
+    }
 
-    $firstDealerPosition = method_exists($dealers, 'firstItem') ? (int) ($dealers->firstItem() ?: 1) : 1;
-    $dealerListItems = $dealers->values()->map(function ($dealer, $index) use ($cleanDealerPageValue, $formatDealerPageLocationPart, $firstDealerPosition) {
-        $dealerName = $cleanDealerPageValue($dealer->company_name ?: $dealer->name) ?: 'Parc auto';
+    $firstDealerPosition = $dealers->firstItem() ?: 1;
+    $dealerListItems = $dealers->values()->map(function ($dealer, $index) use ($dealerPlaces, $firstDealerPosition) {
+        $dealerName = \Illuminate\Support\Str::squish($dealer->company_name ?: $dealer->name ?: '') ?: 'Parc auto';
         $dealerUrl = $dealer->dealer_canonical_url ?: ($dealer->dealer_public_url ?: route('cars.index', ['seller_type' => 'dealer']));
-        $dealerCity = $formatDealerPageLocationPart($dealer->city);
-        $dealerCounty = $formatDealerPageLocationPart($dealer->county);
+        $dealerCity = $dealerPlaces[$dealer->id]['city'];
+        $dealerCounty = $dealerPlaces[$dealer->id]['county'];
         $dealerSchema = [
             '@type' => 'AutoDealer',
             'name' => $dealerName,
@@ -71,7 +85,7 @@
         '@type' => 'CollectionPage',
         '@id' => $dealersCanonicalUrl . '#dealers',
         'name' => $dealersPageName,
-        'description' => 'Descoperă parcuri auto și dealeri din România care publică anunțuri pe iaAuto.',
+        'description' => $metaDescription,
         'url' => $dealersCanonicalUrl,
         'mainEntity' => [
             '@type' => 'ItemList',
@@ -81,9 +95,10 @@
     ];
 @endphp
 
-@section('title', 'Dealeri auto și parcuri auto')
-@section('meta_title', 'Dealeri auto și parcuri auto din România - iaAuto')
-@section('meta_description', 'Descoperă dealeri auto și parcuri auto din România pe iaAuto. Vezi stocuri auto, anunțuri active, mașini de vânzare și pagini dedicate pentru fiecare dealer.')
+@section('title', $isLocalDirectory ? $dealersPageName : 'Parcuri auto și Dealeri auto')
+@section('meta_title', $metaTitle)
+@section('meta_description', $metaDescription)
+@section('og_url', $dealersCanonicalUrl)
 @section('canonical')
     <link rel="canonical" href="{{ $dealersCanonicalUrl }}">
 @endsection
@@ -91,85 +106,293 @@
 <script type="application/ld+json">
 @json($dealersSchema)
 </script>
+@if($isLocalDirectory)
+<script type="application/ld+json">
+@json($directoryBreadcrumbSchema)
+</script>
+@endif
 @endsection
 
-@section('content')
-<div class="w-full min-w-0 space-y-6 pb-12 pt-2">
-    <x-breadcrumbs :items="$breadcrumbItems" />
+@section('head')
+    <link rel="preload" as="image" href="{{ asset('images/dealer-directory-hero.webp') }}" fetchpriority="high">
+@endsection
 
-    <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E] sm:p-6 lg:p-7">
-        <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div class="max-w-4xl">
-                <h1 class="text-2xl font-black tracking-tight text-gray-950 dark:text-white sm:text-3xl">
-                    {{ $dealersPageName }}
-                </h1>
-                <p class="mt-3 text-sm font-semibold leading-6 text-gray-600 dark:text-gray-300 sm:text-base sm:leading-7">
-                    {{ $dealersIntro }}
-                </p>
-            </div>
+@section('hero')
+@php
+    $stockLabel = number_format($dealerActiveServicesTotal, 0, ',', '.');
+    $searchOptions = [
+        'search' => $search,
+        'locationLabel' => $locationLabel,
+        'previewUrl' => route('dealers.index', ['fragment' => 'dealer-cards']),
+    ];
+    $countyChips = collect([[
+        'name' => 'Toate',
+        'count' => $nationalDealerTotal,
+        'url' => route('dealers.index'),
+        'current' => $isLocalDirectory || $hasSearch ? null : 'page',
+    ]])->concat($countyLinks->take(11)->map(fn ($place, $slug) => $place + [
+        'current' => $slug === $countySlug ? ($citySlug !== null ? 'location' : 'page') : null,
+    ]));
+@endphp
 
-            <div class="flex flex-wrap gap-2">
-                <span class="inline-flex w-fit rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-black text-gray-800 dark:bg-[#252525] dark:text-gray-100">
-                    {{ $dealersLabel }}
-                </span>
-                @if($activeListingsLabel)
-                    <span class="inline-flex w-fit rounded-lg bg-red-50 px-3 py-1.5 text-sm font-black text-[#C81424] dark:bg-[#2a1013] dark:text-red-200">
-                        {{ $activeListingsLabel }}
-                    </span>
+<div class="w-full"
+    x-data="dealerDirectory(@js($searchOptions))"
+    @click.document="confirmOutsideClick($event)"
+    @scroll.window.passive="confirmDraft()"
+    @pageshow.window="restorePage($event)">
+    <div class="bg-[linear-gradient(180deg,#fff7f8_0%,#fff_72%)] pb-1 pt-14 dark:bg-[linear-gradient(180deg,#171112_0%,#121212_76%)] md:pt-[72px] lg:pb-0">
+        <div class="mx-auto max-w-[1536px] px-4 sm:px-6 lg:px-8">
+            <div @class(['grid min-w-0 lg:gap-8', 'lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]' => $dealerCards->isNotEmpty()])>
+                <header class="dealer-directory-hero relative isolate -mx-4 min-w-0 overflow-hidden bg-white/70 px-4 pb-5 pt-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-b-[0.85rem] lg:px-10 lg:pb-3 dark:bg-[#171112]">
+                    <img src="{{ asset('images/dealer-directory-hero.webp') }}" alt="" fetchpriority="high" decoding="async"
+                         class="dealer-directory-hero-photo absolute inset-0 -z-20 h-full w-full object-cover">
+                    <x-breadcrumbs :items="$breadcrumbItems" :class="$dealerCards->isNotEmpty() ? 'mb-2 lg:hidden' : 'mb-2'" />
+                    <div class="relative max-w-[15rem] min-[430px]:max-w-xs sm:max-w-sm lg:max-w-[17rem] xl:max-w-[21rem]">
+                        <h1 class="text-[1.75rem] font-black leading-[0.98] tracking-tight text-gray-950 min-[360px]:text-[1.9rem] sm:text-[2.35rem] lg:text-[2rem] xl:text-[2.35rem] dark:text-white">{{ $isLocalDirectory ? $dealersPageName : 'Parcuri auto și dealeri din România' }}</h1>
+                        <p class="mt-2 text-sm font-semibold leading-snug text-gray-600 sm:text-base dark:text-gray-200">
+                            @if($isLocalDirectory)
+                                Anunțuri auto și mașini second hand în rate, leasing sau cash oferite de parcurile auto din {{ $locationLabel }}.
+                            @else
+                                Anunțuri auto cu mașini de vânzare oferite de profesioniștii în domeniu
+                            @endif
+                        </p>
+                        <ul class="mt-2 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.68rem] font-black tracking-wide text-[#A31822] dark:text-red-200" aria-label="Servicii auto">
+                            <li>MAȘINI ÎN RATE</li>
+                            <li>LEASING AUTO</li>
+                            <li>BUYBACK</li>
+                            <li>GARANȚIE</li>
+                        </ul>
+                        <dl class="mt-3 flex w-fit max-w-full divide-x divide-red-100 rounded-xl border border-red-100 bg-white/85 text-gray-950 shadow-sm dark:divide-white/10 dark:border-white/10 dark:bg-zinc-950/65 dark:text-white">
+                            <div class="flex flex-col-reverse px-3 py-2 sm:px-3.5">
+                                <dt class="text-[0.68rem] font-semibold text-gray-600 dark:text-gray-300">{{ $dealersTotal === 1 ? 'Parc auto' : 'Parcuri auto' }}</dt>
+                                <dd class="text-lg font-black leading-tight tabular-nums">{{ number_format($dealersTotal, 0, ',', '.') }}</dd>
+                            </div>
+                            <div class="flex flex-col-reverse px-3 py-2 sm:px-3.5">
+                                <dt class="text-[0.68rem] font-semibold text-gray-600 dark:text-gray-300">{{ $dealerActiveServicesTotal === 1 ? 'Mașină în stoc' : 'Mașini în stoc' }}</dt>
+                                <dd class="text-lg font-black leading-tight tabular-nums text-[#C81424] dark:text-red-300">{{ $stockLabel }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </header>
+
+                @if($dealerCards->isNotEmpty())
+                    <div class="min-w-0 lg:order-first lg:flex lg:flex-col lg:justify-between lg:gap-2 lg:pt-2">
+                        <x-breadcrumbs :items="$breadcrumbItems" class="hidden lg:block" />
+                        <div class="relative z-10 -mt-3 flex min-w-0 flex-col gap-2.5 rounded-xl border border-red-100/80 bg-white p-3 shadow-[0_15px_40px_rgba(15,23,42,0.1)] dark:border-white/10 dark:bg-[#181516] sm:p-4 lg:mt-0 lg:px-6 lg:py-5">
+                            <form method="GET" action="{{ route('dealers.index') }}" role="search" x-ref="dealerSearchForm"
+                                  @submit="beginSubmission($event)"
+                                  class="flex min-w-0 items-center gap-2.5 rounded-xl border border-zinc-200 bg-[#f6f7fb] px-3.5 focus-within:border-[#CC2E2E] focus-within:ring-2 focus-within:ring-[#CC2E2E]/20 dark:border-zinc-700 dark:bg-zinc-900 w-full">
+                                <label for="dealer-directory-search" class="sr-only">Caută după nume, oraș sau județ</label>
+                                <span class="dealer-directory-search-icon relative mr-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-current text-zinc-500 dark:text-zinc-400" aria-hidden="true"></span>
+                                <input type="search" id="dealer-directory-search" name="q" value="{{ $search }}" x-model="search"
+                                       placeholder="Parc auto, oraș sau județ" maxlength="120" enterkeyhint="search"
+                                       @input="editSearch($event)" @compositionstart="composing = true"
+                                       @compositionend="composing = false; editSearch($event)"
+                                       @keydown.enter="if (!$event.isComposing) { $event.preventDefault(); $el.form.requestSubmit(); }"
+                                       class="h-12 min-w-0 flex-1 border-0 bg-transparent px-0 font-medium text-zinc-950 placeholder:text-zinc-500 focus:outline-none focus:ring-0 dark:text-white dark:placeholder:text-zinc-400">
+                                <button type="submit" class="min-h-11 shrink-0 rounded-md px-1 text-sm font-bold text-[#A31822] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CC2E2E] dark:text-red-200">
+                                    Caută
+                                </button>
+                            </form>
+                            <nav aria-label="Județe" class="dealer-directory-counties flex min-w-0 gap-2 overflow-x-auto p-1 lg:flex-wrap lg:overflow-visible">
+                                @foreach($countyChips as $chip)
+                                    <a href="{{ $chip['url'] }}" data-selection="{{ $chip['current'] }}"
+                                       @if($chip['current']) aria-current="{{ $chip['current'] }}" @endif
+                                       :aria-current="isSearching ? null : ($el.dataset.selection || null)"
+                                       class="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-zinc-200 px-3.5 text-sm font-bold text-zinc-700 transition hover:border-[#CC2E2E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CC2E2E] dark:border-zinc-700 dark:text-zinc-100">
+                                        {{ $chip['name'] }}
+                                        <span class="text-xs tabular-nums">({{ number_format($chip['count'], 0, ',', '.') }})</span>
+                                    </a>
+                                @endforeach
+                            </nav>
+                        </div>
+                    </div>
                 @endif
             </div>
         </div>
-    </section>
+    </div>
 
-    @if($dealers->isNotEmpty())
-        <section aria-label="Lista dealerilor auto">
-            <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 2xl:grid-cols-5">
-                @foreach($dealers as $dealer)
-                    @include('services.partials.dealer_card', ['dealer' => $dealer])
-                @endforeach
+    <div class="mx-auto max-w-[1536px] px-4 pt-2 sm:px-6 lg:px-8">
+        @if($dealerCards->isNotEmpty())
+        <section aria-labelledby="dealer-directory-results">
+            <h2 id="dealer-directory-results" x-text="resultHeading" class="mb-4 border-l-[5px] border-[#C81424] pl-3 text-xl font-bold tracking-tight text-gray-950 sm:text-2xl dark:text-white">{{ $isLocalDirectory ? "Parcuri auto {$locationLabel}" : 'Parcuri auto' }}</h2>
+
+            <div x-ref="dealerCards" x-show="!waitingForNationalCards" class="grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-4">
+                @include('services.partials.dealer-directory-cards')
             </div>
 
-            @if(method_exists($dealers, 'hasPages') && $dealers->hasPages())
-                <div class="mt-8">
+            <p x-show="waitingForNationalCards" style="display: none" role="status" class="py-3 text-sm text-zinc-700 dark:text-zinc-300"
+               x-text="previewState === 'failed' ? 'Apasă Caută pentru a vedea rezultatele.' : 'Se încarcă parcurile auto…'"></p>
+
+            <p x-show="!waitingForNationalCards && resultCount === 0" @if($hasSearch ? $dealerCards->contains('matchesSearch', true) : $dealers->isNotEmpty()) style="display: none" @endif role="status"
+               class="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-[#1E1E1E] dark:text-zinc-200">
+                Nu am găsit parcuri auto pentru selecția ta.
+            </p>
+
+            @if($dealers->hasPages())
+                <div x-show="!isSearching" @if($hasSearch) style="display: none" @endif class="pt-2">
                     {{ $dealers->links() }}
                 </div>
             @endif
         </section>
-    @else
-        <section class="rounded-xl border border-gray-200 bg-white px-5 py-14 text-center shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E]">
-            <h2 class="text-xl font-black text-gray-950 dark:text-white">Nu avem încă dealeri activi</h2>
-            <p class="mt-2 text-sm font-semibold text-gray-500 dark:text-gray-400">Revino în curând pentru stocuri noi de la parcuri auto.</p>
+        @else
+        <section class="rounded-2xl border border-dashed border-zinc-300 bg-white px-5 py-10 text-center dark:border-zinc-700 dark:bg-[#1E1E1E]">
+            <h2 class="text-xl font-black text-gray-950 dark:text-white">Nu avem încă parcuri auto cu anunțuri active</h2>
         </section>
-    @endif
+        @endif
+    </div>
+</div>
+@endsection
 
-    <section class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-[#333333] dark:bg-[#1E1E1E] sm:p-8 lg:p-10">
-        <h2 class="max-w-4xl text-2xl font-black leading-tight text-gray-900 dark:text-white sm:text-3xl">
-            Parcuri auto și dealeri din România, într-un singur loc
+@section('content')
+<div class="w-full min-w-0 pb-12">
+    @include('services.partials.dealer-directory-stock')
+
+    @if($isLocalDirectory)
+        @include('services.partials.dealer-directory-local-guide')
+    @else
+    <section aria-labelledby="dealer-directory-guide" class="mt-11 rounded-[1.65rem] border border-zinc-200/80 bg-white p-6 dark:border-zinc-800 dark:bg-[#1E1E1E] sm:mt-16 sm:p-8 lg:p-10">
+        <h2 id="dealer-directory-guide" class="text-2xl font-black leading-tight tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
+            De ce tot mai mulți șoferi aleg să cumpere dintr-un parc auto autorizat?
         </h2>
 
-        <div class="mt-5 max-w-none space-y-4 text-justify text-sm leading-6 text-gray-700 dark:text-gray-300 sm:text-base sm:leading-7">
-            <p>Pe iaAuto poți descoperi parcuri auto și dealeri care își publică mașinile într-o pagină dedicată, ușor de parcurs și de filtrat. Fiecare dealer are propria pagină unde sunt grupate anunțurile active, astfel încât poți vedea rapid ce mașini are disponibile, în ce oraș se află și cum îl poți contacta.</p>
-            <p>Această pagină te ajută să găsești mai ușor stocuri auto din mai multe zone ale țării, fără să cauți separat fiecare dealer. Poți intra direct în profilul unui parc auto, poți compara mașinile publicate și poți verifica anunțurile disponibile în funcție de marcă, model, preț, an, kilometraj sau localitate.</p>
-            <p>Pentru cumpărători, paginile dealerilor sunt utile atunci când vor să vadă mai multe mașini de la același vânzător. Pentru parcurile auto, iaAuto oferă o modalitate simplă de a-și prezenta stocul online, cu anunțuri auto publicate într-un format clar, modern și ușor de accesat.</p>
-            <p>Lista dealerilor de pe iaAuto este actualizată pe măsură ce apar parcuri auto noi și anunțuri active. Fie că ești în căutarea unei mașini second hand, a unui SUV, a unei mașini de oraș, a unei mașini de familie sau a unui autoturism premium, poți începe căutarea direct din paginile dealerilor auto prezenți pe platformă.</p>
+        <div class="mt-5 space-y-4 text-justify text-sm leading-6 text-zinc-700 dark:text-zinc-300 sm:text-base sm:leading-7">
+            <p>
+                Achiziția unei mașini second-hand vine la pachet cu multe semne de întrebare, motiv pentru care tot mai mulți cumpărători renunță la tranzacțiile riscante cu persoane fizice și se orientează către parcuri auto și dealeri autorizați. Pe iaAuto, am reunit într-un singur loc cele mai serioase parcuri auto din România, astfel încât tu să ai acces rapid la sute de anunturi auto verificate și la masini de vanzare pregătite de drum.
+            </p>
+            <p>
+                Spre deosebire de o vizionare clasică într-o parcare de cartier, experiența oferită de aceste parcuri auto îți aduce avantaje concrete, care îți protejează bugetul și îți oferă liniște pe termen lung:
+            </p>
+
+            <ul class="list-disc space-y-2 pl-5">
+                <li>
+                    <strong>Zeci de modele într-un singur loc:</strong> Într-un parc auto poți vedea, compara și testa mai multe masini de vanzare în aceeași zi, economisind timp și drumuri inutile prin oraș sau prin țară.
+                </li>
+                <li>
+                    <strong>Garanție și istoric transparent:</strong> Marea majoritate a dealerilor parteneri oferă garanție pentru motor și cutia de viteze. Mai mult, kilometrajul este trecut obligatoriu pe factura de achiziție, oferindu-ți certitudinea că ai cumpărat o mașină cu kilometri reali, verificabili.
+                </li>
+                <li>
+                    <strong>Mașini pregătite de livrare:</strong> Multe dintre aceste masini de vanzare au deja reviziile efectuate înainte de a fi puse la vânzare, scutindu-te de cheltuieli neprevăzute imediat după cumpărare.
+                </li>
+                <li>
+                    <strong>Finanțare flexibilă și rapidă:</strong> Dacă nu vrei să blochezi toți banii odată, majoritatea dealerilor pun la dispoziție soluții de masini in rate direct în parc, leasing financiar sau plată cash, cu aprobare rapidă doar cu buletinul.
+                </li>
+                <li>
+                    <strong>Servicii de Buy-Back:</strong> Atât dealerii autorizați, cât și aceste parcuri auto oferă opțiunea de Buy-Back – îți poți lăsa vechea mașină ca avans pentru una mai nouă, fără bătăi de cap cu vânzarea pe cont propriu.
+                </li>
+            </ul>
+
+            <p>
+                Indiferent dacă ești în căutarea unei mașini de familie, a unui SUV sau a unui autoturism economic de oraș, explorează lista de parcuri auto disponibile pe iaAuto. Răsfoiește cele mai noi anunturi auto, compară ofertele de masini in rate și ia legătura direct cu dealerii pentru a programa un test drive.
+            </p>
         </div>
     </section>
 
-    <section class="rounded-xl border border-red-100 bg-white p-6 shadow-sm dark:border-red-900/30 dark:bg-[#1E1E1E] sm:p-8">
-        <div class="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div class="max-w-3xl">
-                <h2 class="text-2xl font-black text-gray-950 dark:text-white">Ai parc auto?</h2>
-                <p class="mt-2 text-sm font-semibold leading-6 text-gray-600 dark:text-gray-300 sm:text-base">
-                    Publică anunțuri pe iaAuto și oferă cumpărătorilor o pagină dedicată unde pot vedea toate mașinile tale într-un singur loc.
-                </p>
-            </div>
+    @endif
 
-            <a href="{{ route('services.create') }}"
-               class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#C81424] px-6 py-3 text-sm font-black text-white shadow-md shadow-red-700/20 transition hover:bg-[#94111B] active:scale-[0.98] sm:w-auto">
-                Publică stocul gratuit
-                <span aria-hidden="true">&rarr;</span>
-            </a>
-        </div>
+    @include('services.partials.dealer-directory-location-links')
+
+    <section class="dealer-directory-cta mt-5 rounded-[1.65rem] p-6 text-white sm:mt-7 sm:p-8 lg:px-10">
+        <h2 class="text-2xl font-black leading-tight tracking-tight sm:text-3xl">
+            Ai un parc auto? Adu-ți stocul în fața cumpărătorilor, 100% gratuit!
+        </h2>
+        <p class="mt-2 text-sm font-medium leading-6 text-zinc-200 sm:text-base">
+            Creează-ți cont pe iaAuto și primești propria pagină dedicată, unde clienții pot vedea toate mașinile tale într-un singur loc. Publici anunțurile gratuit, iar dacă ai deja un site propriu, scrie-ne pe email și îți configurăm importul automat – mașinile tale se vor sincroniza singure, fără niciun efort din partea ta.
+        </p>
+        <a href="{{ route('services.create') }}"
+           class="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#CC2E2E] px-6 py-3 text-sm font-black text-white shadow-md shadow-red-700/20 transition hover:bg-[#A52222] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.98]">
+            Publică stocul gratuit <span aria-hidden="true">&rarr;</span>
+        </a>
     </section>
 </div>
 @endsection
+
+@push('page_styles')
+<style>
+    .dealer-directory-hero {
+        background: #faf6f6;
+    }
+
+    .dealer-directory-hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -10;
+        pointer-events: none;
+        background: linear-gradient(90deg, rgb(255 255 255 / 99%) 0%, rgb(255 255 255 / 95%) 36%, rgb(255 255 255 / 82%) 54%, rgb(255 255 255 / 24%) 78%, transparent 100%);
+    }
+
+    .dealer-directory-hero-photo {
+        object-position: 72% center;
+    }
+
+    .dealer-directory-search-icon::after {
+        content: '';
+        position: absolute;
+        right: -0.28rem;
+        bottom: -0.18rem;
+        width: 0.4rem;
+        height: 0.125rem;
+        border-radius: 1rem;
+        background: currentColor;
+        transform: rotate(45deg);
+    }
+
+    .dealer-directory-counties {
+        scrollbar-color: #aeb1bb transparent;
+        scrollbar-width: thin;
+    }
+
+    .dealer-directory-counties a[aria-current] {
+        border-color: #CC2E2E;
+        background-color: #CC2E2E;
+        color: white;
+    }
+
+    .dealer-directory-mosaic {
+        height: clamp(9rem, 18vw, 12rem);
+        grid-template-rows: minmax(0, 1fr);
+    }
+
+    .dealer-directory-mosaic[data-photos="2"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dealer-directory-mosaic[data-photos="3"] {
+        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+    }
+
+    .dealer-directory-mosaic[data-photos="3"] > :first-child {
+        grid-row: span 2;
+    }
+
+    .dealer-directory-cta {
+        background: radial-gradient(ellipse at 100% 100%, #552128, transparent 65%), #1c1a1e;
+    }
+
+    @media (min-width: 1024px) {
+        .dealer-directory-hero::before {
+            background: linear-gradient(90deg, #fff 4%, rgb(255 255 255 / 90%) 33%, rgb(255 255 255 / 55%) 56%, transparent 83%);
+        }
+
+        .dealer-directory-hero-photo {
+            object-position: center right;
+        }
+    }
+
+    @media (prefers-color-scheme: dark) {
+        .dealer-directory-hero {
+            background: #171112;
+        }
+
+        .dealer-directory-hero::before {
+            background: linear-gradient(90deg, #171112 2%, rgb(23 17 18 / 95%) 32%, rgb(23 17 18 / 80%) 54%, rgb(23 17 18 / 35%) 83%);
+        }
+
+        .dealer-directory-counties {
+            scrollbar-color: #66636b transparent;
+        }
+    }
+</style>
+@endpush

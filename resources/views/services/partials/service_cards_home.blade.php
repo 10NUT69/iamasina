@@ -9,9 +9,7 @@
                 ? (bool) $service->getAttribute('is_favorited_by_current_user')
                 : $service->isFavoritedBy(auth()->user())
         );
-        $loc = $service->locality->name ?? '';
-        $jud = $service->county->name ?? '';
-        $locationLabel = $loc ? "$loc, $jud" : $jud;
+        $locationLabel = \App\Support\DealerLocation::label($service->locality?->name, $service->county?->name);
         $listingTitle = $service->title ?: trim(($service->brandRel->name ?? '') . ' ' . ($service->modelRel->name ?? ''));
         $imageAlt = $service->image_alt;
         $img = $service->card_image_url;
