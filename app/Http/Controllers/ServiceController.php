@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\ApplyServiceGalleryEdit;
 use App\Jobs\ProcessServiceImages;
 use App\Models\DealerFeedListing;
+use App\Models\DealerWorkLocation;
 use App\Models\Service;
 use App\Models\ServiceDeactivationFeedback;
 use App\Models\Category;
@@ -211,22 +212,29 @@ public function dealers(Request $request, ?string $countySlug = null, ?string $c
 {
     $directory = $this->dealerCardsQuery()
         ->when($this->usersTableHasColumn('is_active'), fn ($query) => $query->where('is_active', true))
-        ->with('dealerLocality.county:id,slug')
+        ->without(['dealerCounty', 'dealerLocality'])
         ->get();
 
-    $stockQuery = Service::query()->where('services.status', 'active')->whereIntegerInRaw('services.user_id', $directory->modelKeys());
-    $stockPlaces = $this->dealerDirectoryStockPlaces($stockQuery);
-    $directory = $directory->only($stockPlaces->pluck('dealerId')->unique()->all());
     $nationalDealerTotal = $directory->count();
-    $counties = $stockPlaces->whereNotNull('countySlug')->groupBy('countySlug');
+    $dealerPlaces = $this->dealerPrimaryPlaces($directory);
+    $counties = $dealerPlaces->whereNotNull('countySlug')->groupBy('countySlug');
     $resolvedCountySlug = $countySlug !== null ? Str::replaceStart('judetul-', '', Str::slug($countySlug)) : null;
     $resolvedCitySlug = $citySlug !== null ? Str::slug($citySlug) : null;
     $county = $resolvedCountySlug !== null ? $counties->get($resolvedCountySlug) : null;
-    abort_if($countySlug !== null && $county === null, 404);
-
     $localitiesByCounty = $counties->map(fn ($places) => $places->whereNotNull('citySlug')->groupBy('citySlug'));
     $locality = $resolvedCitySlug !== null ? $localitiesByCounty->get($resolvedCountySlug)?->get($resolvedCitySlug) : null;
-    abort_if($citySlug !== null && $locality === null, 404);
+
+    $countyName = $county?->first()['county'];
+    $cityName = $locality?->first()['city'];
+    if ($resolvedCountySlug !== null && $countyName === null) {
+        $countyName = County::query()->where('slug', $resolvedCountySlug)->value('name');
+        abort_if($countyName === null, 404);
+    }
+    if ($resolvedCitySlug !== null && $cityName === null) {
+        $referenceLocality = Locality::query()->where('slug', $resolvedCitySlug)
+            ->whereHas('county', fn (Builder $query) => $query->where('slug', $resolvedCountySlug))->firstOrFail();
+        $cityName = RomanianLocalityNames::displayName((int) $referenceLocality->siruta_code, $referenceLocality->name);
+    }
 
     if ($countySlug !== $resolvedCountySlug || $citySlug !== $resolvedCitySlug) {
         $parameterNames = ['countySlug' => $resolvedCountySlug];
@@ -258,20 +266,16 @@ public function dealers(Request $request, ?string $countySlug = null, ?string $c
         return redirect()->route('dealers.index');
     }
 
-    $selectedPlace = $locality ?? $county;
-    if ($selectedPlace !== null) {
-        $directory = $directory->only($selectedPlace->pluck('dealerId')->unique()->all());
+    if ($resolvedCountySlug !== null) {
+        $selectedPlace = $resolvedCitySlug !== null ? $locality : $county;
+        $directory = $directory->only($selectedPlace?->pluck('dealerId')->all() ?? []);
     }
 
-    $countyIds = $county?->pluck('countyId')->unique()->all() ?? [];
-    $localityIds = $locality?->pluck('localityId')->unique()->all() ?? [];
-    $this->scopeDealerDirectoryStock($stockQuery, $countyIds, $localityIds);
-    $placesByDealer = ($selectedPlace ?? $stockPlaces)->groupBy('dealerId');
-    $dealerPlaces = $placesByDealer->map(fn (Collection $places) => $this->primaryDealerStockPlace($places));
+    $stockQuery = Service::query()->where('services.status', 'active')
+        ->whereIntegerInRaw('services.user_id', $directory->modelKeys());
 
     $directory->load([
-        'services' => function ($services) use ($countyIds, $localityIds) {
-            $this->scopeDealerDirectoryStock($services->getQuery(), $countyIds, $localityIds);
+        'services' => function ($services) {
             $services->select('id', 'user_id', 'images', 'price_value', 'currency')
                 ->where('status', 'active')
                 ->whereJsonLength('images', '>', 0)
@@ -290,14 +294,11 @@ public function dealers(Request $request, ?string $countySlug = null, ?string $c
         ['path' => $request->url()]
     ))->withQueryString();
 
-    $dealerCards = $directory->map(function (User $dealer) use ($dealerPlaces, $placesByDealer, $searchTerms) {
+    $dealerCards = $directory->map(function (User $dealer) use ($dealerPlaces, $searchTerms) {
         $name = Str::squish($dealer->company_name ?: $dealer->name ?: '') ?: 'Parc auto';
         $dealer->setRelation('dealerCounty', $dealer->dealerCounty ?: $dealer->dealerLocality?->county);
         $place = $dealerPlaces[$dealer->id];
-        $stockLocations = $placesByDealer[$dealer->id];
-        $placeKeywords = $stockLocations->flatMap(fn ($location) => [$location['label'], $location['citySlug'], $location['countySlug']])
-            ->filter()->unique()->implode(' ');
-        $keywords = $this->dealerDirectorySearchText($name . ' ' . $placeKeywords);
+        $keywords = $this->dealerDirectorySearchText($name . ' ' . $place['label'] . ' ' . $place['citySlug'] . ' ' . $place['countySlug']);
 
         return [
             'id' => $dealer->id,
@@ -305,7 +306,7 @@ public function dealers(Request $request, ?string $countySlug = null, ?string $c
             'location' => $place['label'],
             'url' => $dealer->dealer_public_url ?: route('cars.index', ['seller_type' => 'dealer']),
             'logo' => $dealer->dealer_logo_url,
-            'stockCount' => (int) $stockLocations->sum('stockCount'),
+            'stockCount' => (int) $dealer->active_services_count,
             'previews' => $dealer->services,
             'searchText' => $keywords,
             'matchesSearch' => $searchTerms === [] || Str::containsAll($keywords, $searchTerms),
@@ -319,9 +320,6 @@ public function dealers(Request $request, ?string $countySlug = null, ?string $c
             'hasSearch' => $searchTerms !== [],
         ])->header('X-Robots-Tag', 'noindex');
     }
-
-    $countyName = $county?->first()['county'];
-    $cityName = $locality?->first()['city'];
 
     return view('services.dealers', [
         'dealers' => $dealers,
@@ -337,9 +335,11 @@ public function dealers(Request $request, ?string $countySlug = null, ?string $c
         'countyName' => $countyName,
         'cityName' => $cityName,
         'locationLabel' => DealerLocation::label($cityName, $countyName),
-        'dealerActiveServicesTotal' => (int) ($selectedPlace ?? $stockPlaces)->sum('stockCount'),
-        'recentDealerStock' => $this->dealerDirectoryRecentStock($stockQuery, distributeByDealer: $county === null),
-        'localStockFacts' => $selectedPlace !== null ? $this->dealerDirectoryStockFacts($stockQuery, $dealerCards) : null,
+        'dealerActiveServicesTotal' => (int) $directory->sum('active_services_count'),
+        'recentDealerStock' => $this->dealerDirectoryRecentStock($stockQuery, distributeByDealer: $resolvedCountySlug === null),
+        'localStockFacts' => $resolvedCountySlug !== null && $dealerCards->isNotEmpty()
+            ? $this->dealerDirectoryStockFacts($stockQuery, $dealerCards)
+            : null,
     ]);
 }
 
@@ -394,51 +394,66 @@ private function dealerDirectorySearchUrl(string $searchText, Collection $county
     return $locality['url'] ?? null;
 }
 
-private function dealerDirectoryStockPlaces(Builder $stockQuery): Collection
+private function dealerPrimaryPlaces(\Illuminate\Database\Eloquent\Collection $dealers): Collection
 {
-    return (clone $stockQuery)
-        ->select('services.user_id', 'services.county_id', 'services.locality_id')
-        ->selectRaw('COUNT(*) AS stock_count')
-        ->groupBy('services.user_id', 'services.county_id', 'services.locality_id')
-        ->with(['county:id,name,slug', 'locality:id,county_id,siruta_code,name,slug', 'locality.county:id,name,slug'])
-        ->get()
-        ->map(function (Service $stock) {
-            $locality = $stock->locality;
-            $county = $locality?->county ?? $stock->county;
-            $city = $locality ? RomanianLocalityNames::displayName((int) $locality->siruta_code, $locality->name) : null;
-
-            return [
-                'dealerId' => (int) $stock->user_id,
-                'countyId' => $county?->id,
-                'localityId' => $locality?->id,
-                'county' => $county?->name,
-                'city' => $city,
-                'countySlug' => $county?->slug,
-                'citySlug' => $locality?->slug,
-                'label' => DealerLocation::label($city, $county?->name),
-                'stockCount' => (int) $stock->stock_count,
-            ];
-        });
-}
-
-private function primaryDealerStockPlace(Collection $places): ?array
-{
-    $rankedPlaces = $places->sortBy([['stockCount', 'desc'], ['label', 'asc']]);
-
-    return $rankedPlaces->firstWhere('localityId', '!=', null)
-        ?? $rankedPlaces->firstWhere('countyId', '!=', null)
-        ?? $rankedPlaces->first();
-}
-
-private function scopeDealerDirectoryStock(Builder $query, array $countyIds, array $localityIds): void
-{
-    if ($localityIds !== []) {
-        $query->whereIntegerInRaw('services.locality_id', $localityIds);
-    } elseif ($countyIds !== []) {
-        $query->where(fn (Builder $stock) => $stock
-            ->whereHas('locality', fn (Builder $place) => $place->whereIntegerInRaw('county_id', $countyIds))
-            ->orWhere(fn (Builder $stock) => $stock->whereIntegerInRaw('services.county_id', $countyIds)->whereDoesntHave('locality.county')));
+    if ($dealers->isEmpty()) {
+        return collect();
     }
+
+    $localityColumns = 'id,county_id,siruta_code,name,slug';
+    $dealers->load([
+        'dealerCounty:id,name,slug',
+        "dealerLocality:{$localityColumns}",
+        'dealerLocality.county:id,name,slug',
+    ]);
+    $hasWorkLocations = DealerWorkLocation::tableExists();
+    if ($hasWorkLocations) {
+        $dealers->load(["primaryDealerLocation.locality:{$localityColumns}", 'primaryDealerLocation.locality.county:id,name,slug']);
+    }
+
+    $legacyDealers = $hasWorkLocations ? $dealers->filter(fn (User $dealer) => !$dealer->primaryDealerLocation?->locality) : $dealers;
+    $legacyCounties = County::query()
+        ->whereIn('slug', $legacyDealers->map(fn (User $dealer) => Str::replaceStart('judetul-', '', Str::slug((string) $dealer->county)))->filter()->unique()->all())
+        ->get(['id', 'name', 'slug'])->keyBy('slug');
+    $legacyLocalities = Locality::query()
+        ->whereIn('slug', $legacyDealers->map(fn (User $dealer) => Str::slug(DealerLocation::localityName($dealer->city, $dealer->county)))->filter()->unique()->all())
+        ->get(['id', 'county_id', 'siruta_code', 'name', 'slug'])
+        ->keyBy(fn (Locality $locality) => $locality->county_id . '/' . $locality->slug);
+
+    return $dealers->mapWithKeys(function (User $dealer) use ($hasWorkLocations, $legacyCounties, $legacyLocalities) {
+        $locality = $hasWorkLocations ? $dealer->primaryDealerLocation?->locality : null;
+        $county = $locality?->county;
+        $legacyCity = '';
+        $legacyCounty = '';
+        $legacyCountySlug = '';
+
+        if (!$locality) {
+            $legacyCounty = Str::squish((string) $dealer->county);
+            $legacyCity = DealerLocation::localityName($dealer->city, $legacyCounty);
+            $legacyCountySlug = Str::replaceStart('judetul-', '', Str::slug($legacyCounty));
+            $county = $legacyCounty !== ''
+                ? $legacyCounties->get($legacyCountySlug)
+                : ($dealer->dealerCounty ?: $dealer->dealerLocality?->county);
+            $locality = $legacyCity !== ''
+                ? $legacyLocalities->get($county?->id . '/' . Str::slug($legacyCity))
+                : $dealer->dealerLocality;
+        }
+
+        $countyName = $county?->name ?? ($legacyCounty ?: null);
+        $cityName = $locality
+            ? RomanianLocalityNames::displayName((int) $locality->siruta_code, $locality->name)
+            : ($legacyCity ?: null);
+
+        return [$dealer->id => [
+            'dealerId' => (int) $dealer->id,
+            'countyId' => $county?->id,
+            'county' => $countyName,
+            'city' => $cityName,
+            'countySlug' => $county?->slug ?: ($legacyCountySlug ?: null),
+            'citySlug' => $locality?->slug ?: (Str::slug($legacyCity) ?: null),
+            'label' => DealerLocation::label($cityName, $countyName),
+        ]];
+    });
 }
 
 private function dealerDirectoryRecentStock(Builder $stockQuery, bool $distributeByDealer): Collection
@@ -519,11 +534,11 @@ public function showDealerPortfolio(Request $request, string $countySlug, string
         ->where('status', 'active')
         ->where('user_id', $dealer->id);
 
-    $dealerStockPlace = $this->primaryDealerStockPlace($this->dealerDirectoryStockPlaces($baseQuery));
+    $dealerPlace = $this->dealerPrimaryPlaces($dealer->newCollection([$dealer]))[$dealer->id];
     $dealerName = DealerLocation::withoutPlaceNames(
         Str::squish($dealer->company_name ?: $dealer->name ?: ''),
-        $dealerStockPlace['city'] ?? null,
-        $dealerStockPlace['county'] ?? null,
+        $dealerPlace['city'],
+        $dealerPlace['county'],
     );
     $dealerDisplayName = $dealerName ?: 'Parc auto';
 
@@ -587,7 +602,8 @@ public function showDealerPortfolio(Request $request, string $countySlug, string
         'dealer' => $dealer,
         'dealerDisplayName' => $dealerDisplayName,
         'dealerName' => $dealerName,
-        'dealerStockPlace' => $dealerStockPlace,
+        'dealerPlace' => $dealerPlace,
+        ...($legacyPortfolio ? ['dealerStockPlace' => $dealerPlace] : []),
         'services' => $services,
         'totalCount' => $totalCount,
         'stockHeadingLabel' => $stockHeadingLabel,

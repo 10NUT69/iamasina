@@ -20,9 +20,11 @@
     $metaTitle = $isLocalDirectory
         ? "Parcuri auto {$locationLabel} – Mașini Second Hand | iaAuto"
         : 'Parcuri auto și Dealeri auto – Mașini Second Hand | iaAuto';
-    $metaDescription = $isLocalDirectory
-        ? "Descoperă {$dealerCountLabel} din {$locationLabel} cu {$carCountLabel} în stoc{$priceText}. Compară oferte de la dealeri pe iaAuto!"
-        : 'Parcuri auto și dealeri auto din România. Anunțuri auto cu mașini second-hand cu garanție, istoric real, opțiuni de rate și buy-back.';
+    $metaDescription = match (true) {
+        $isLocalDirectory && $dealersTotal === 0 => "Încă nu sunt parcuri auto cu anunțuri active în {$locationLabel}. Vezi parcurile auto din România pe iaAuto.",
+        $isLocalDirectory => "Descoperă {$dealerCountLabel} din {$locationLabel} cu {$carCountLabel} în stoc{$priceText}. Compară oferte de la dealeri pe iaAuto!",
+        default => 'Parcuri auto și dealeri auto din România. Anunțuri auto cu mașini second-hand cu garanție, istoric real, opțiuni de rate și buy-back.',
+    };
     $breadcrumbItems = [
         ['name' => 'Acasă', 'item' => route('services.index')],
         ['name' => 'Parcuri auto', 'item' => route('dealers.index')],
@@ -119,6 +121,9 @@
 @endsection
 
 @section('head')
+    @if($isLocalDirectory && $dealersTotal === 0)
+        <meta name="robots" content="noindex,follow">
+    @endif
     <link rel="preload" as="image" href="{{ asset('images/dealer-directory-hero.webp') }}" fetchpriority="high">
 @endsection
 
@@ -147,11 +152,11 @@
     @pageshow.window="restorePage($event)">
     <div class="bg-[linear-gradient(180deg,#fff7f8_0%,#fff_72%)] pb-1 pt-14 dark:bg-[linear-gradient(180deg,#171112_0%,#121212_76%)] md:pt-[72px] lg:pb-0">
         <div class="mx-auto max-w-[1536px] px-4 sm:px-6 lg:px-8">
-            <div @class(['grid min-w-0', 'lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-x-8 lg:gap-y-2' => $dealerCards->isNotEmpty()])>
+            <div @class(['grid min-w-0', 'lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-x-8 lg:gap-y-2' => $nationalDealerTotal > 0])>
                 <x-breadcrumbs :items="$breadcrumbItems" class="relative z-10 col-start-1 row-start-1 mt-2 self-start" />
                 <header @class([
                     'dealer-directory-hero relative isolate col-start-1 row-span-2 row-start-1 -mx-4 min-w-0 overflow-hidden bg-white/70 px-4 pb-5 pt-11 sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-b-[0.85rem] lg:px-10 lg:pb-3 dark:bg-[#171112]',
-                    'lg:col-start-2 lg:pt-2' => $dealerCards->isNotEmpty(),
+                    'lg:col-start-2 lg:pt-2' => $nationalDealerTotal > 0,
                 ])>
                     <img src="{{ asset('images/dealer-directory-hero.webp') }}" alt="" fetchpriority="high" decoding="async"
                          class="dealer-directory-hero-photo absolute inset-0 -z-20 h-full w-full object-cover">
@@ -189,7 +194,7 @@
                     </div>
                 </header>
 
-                @if($dealerCards->isNotEmpty())
+                @if($nationalDealerTotal > 0)
                     <div class="relative z-10 col-start-1 row-start-3 -mt-3 flex min-w-0 flex-col gap-2.5 rounded-xl border border-red-100/80 bg-white p-3 shadow-[0_15px_40px_rgba(15,23,42,0.1)] dark:border-white/10 dark:bg-[#181516] sm:p-4 lg:row-start-2 lg:mt-0 lg:self-end lg:px-6 lg:py-5">
                         <form method="GET" action="{{ route('dealers.index') }}" role="search" x-ref="dealerSearchForm"
                               @submit="beginSubmission($event)"
@@ -224,13 +229,19 @@
     </div>
 
     <div class="mx-auto max-w-[1536px] px-4 pt-2 sm:px-6 lg:px-8">
-        @if($dealerCards->isNotEmpty())
+        @if($nationalDealerTotal > 0)
         <section aria-labelledby="dealer-directory-results">
             <h2 id="dealer-directory-results" x-text="resultHeading" class="mb-4 border-l-[5px] border-[#C81424] pl-3 text-xl font-bold tracking-tight text-gray-950 sm:text-2xl dark:text-white">{{ $isLocalDirectory ? "Parcuri auto {$locationLabel}" : 'Parcuri auto' }}</h2>
 
             <div x-ref="dealerCards" x-show="!waitingForNationalCards" class="grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-4">
                 @include('services.partials.dealer-directory-cards')
             </div>
+
+            @if($dealerCards->isEmpty())
+                <p x-show="!isSearching" class="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-[#1E1E1E] dark:text-zinc-200">
+                    Momentan, niciun parc auto cu anunțuri active nu are adresa principală în {{ $locationLabel }}.
+                </p>
+            @endif
 
             <p x-show="waitingForNationalCards" style="display: none" role="status" class="py-3 text-sm text-zinc-700 dark:text-zinc-300"
                x-text="previewState === 'failed' ? 'Apasă Caută pentru a vedea rezultatele.' : 'Se încarcă parcurile auto…'"></p>
@@ -258,9 +269,9 @@
 <div class="w-full min-w-0 pb-12">
     @include('services.partials.dealer-directory-stock')
 
-    @if($isLocalDirectory)
+    @if($isLocalDirectory && $dealersTotal > 0)
         @include('services.partials.dealer-directory-local-guide')
-    @else
+    @elseif(!$isLocalDirectory)
     <section aria-labelledby="dealer-directory-guide" class="mt-11 rounded-[1.65rem] border border-zinc-200/80 bg-white p-6 dark:border-zinc-800 dark:bg-[#1E1E1E] sm:mt-16 sm:p-8 lg:p-10">
         <h2 id="dealer-directory-guide" class="text-2xl font-black leading-tight tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
             De ce tot mai mulți șoferi aleg să cumpere dintr-un parc auto autorizat?

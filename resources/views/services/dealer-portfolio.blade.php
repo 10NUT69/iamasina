@@ -5,9 +5,8 @@
     use Illuminate\Support\Collection;
     use Illuminate\Support\Str;
 
-    $rawDealerLocationCity = $dealerStockPlace['city'] ?? null;
-    $dealerLocationCounty = $dealerStockPlace['county'] ?? null;
-    $dealerLocationCity = DealerLocation::localityName($rawDealerLocationCity, $dealerLocationCounty) ?: null;
+    $dealerLocationCounty = $dealerPlace['county'];
+    $dealerLocationCity = $dealerPlace['city'];
     $seoLocality = $dealerLocationCity ?: $dealerLocationCounty;
     $seoTitleSubject = implode(' ', array_filter(['Parc auto', $dealerName, $seoLocality]));
     $dealerSeoTitle = $seoTitleSubject . ' – Mașini Second Hand | iaAuto';
@@ -21,15 +20,8 @@
     $dealerLogoUrl = $dealer->dealer_logo_url;
     $dealerAddress = trim((string) $dealer->address);
     $mapDealerName = trim((string) ($dealer->company_name ?: $dealer->name));
-    $workLocationsAvailable = \App\Models\DealerWorkLocation::tableExists();
-    $primaryLocality = $workLocationsAvailable ? $dealer->primaryDealerLocation?->locality : null;
-    $profileCity = $primaryLocality?->name ?: (trim((string) $dealer->city) ?: $dealer->dealerLocality?->name);
-    $profileCounty = $primaryLocality?->county?->name ?: (trim((string) $dealer->county)
-        ?: ($dealer->dealerCounty?->name ?: $dealer->dealerLocality?->county?->name));
-    $primaryLocation = DealerLocation::label($profileCity, $profileCounty);
-    if ($primaryLocation === '' && $dealerAddress === '') {
-        $primaryLocation = DealerLocation::label($dealerLocationCity, $dealerLocationCounty);
-    }
+    $primaryLocality = $dealer->relationLoaded('primaryDealerLocation') ? $dealer->primaryDealerLocation?->locality : null;
+    $primaryLocation = $dealerPlace['label'];
 
     $dealerUrl = $dealer->dealer_public_url ?: url()->current();
     $dealerCanonicalUrl = $dealer->dealer_canonical_url ?: $dealerUrl;
@@ -71,7 +63,7 @@
     $phoneItems = $formatPhones([$dealer->phone, $dealer->phone_2, $dealer->phone_3]);
     $primaryPhoneHref = $phoneItems->first()['href'] ?? null;
     $workLocations = [$formatLocation('Punct principal', $dealerAddress, $primaryLocation, $phoneItems)];
-    if ($workLocationsAvailable && ($secondaryLocation = $dealer->secondaryDealerLocation)) {
+    if ($dealer->relationLoaded('primaryDealerLocation') && ($secondaryLocation = $dealer->secondaryDealerLocation)) {
         $secondaryLocality = $secondaryLocation->locality;
         $workLocations[] = $formatLocation(
             'Punct secundar',
@@ -89,9 +81,8 @@
     $hasContact = $hasTwoLocations || $workLocations[0]['mapsUrl'] || $dealerAddress !== '' || $phoneItems->isNotEmpty();
     $hasAbout = $dealerDescription !== '' || $firstGalleryUrl;
 
-    $dealerCountySlug = $dealerStockPlace['countySlug'] ?? null;
-    $dealerLocalitySlug = $dealerStockPlace['citySlug'] ?? null;
-    $dealerCountyId = $dealerStockPlace['countyId'] ?? null;
+    $dealerCountySlug = $dealerPlace['countySlug'];
+    $dealerLocalitySlug = $dealerPlace['citySlug'];
     $dealerBreadcrumbItems = [
         ['name' => 'Acasă', 'item' => route('services.index')],
         ['name' => 'Parcuri auto', 'item' => route('dealers.index')],
@@ -100,9 +91,7 @@
     if ($dealerLocationCounty && !DealerLocation::sameName($dealerLocationCity, $dealerLocationCounty)) {
         $dealerBreadcrumbItems[] = [
             'name' => $dealerLocationCounty,
-            'item' => $dealerCountySlug
-                ? route('brand.index', ['segment1' => $dealerCountySlug, 'seller_type' => 'dealer'])
-                : ($dealerCountyId ? route('cars.index', ['seller_type' => 'dealer', 'county_id' => $dealerCountyId]) : null),
+            'item' => $dealerCountySlug ? route('dealers.county', ['countySlug' => $dealerCountySlug]) : null,
         ];
     }
 
@@ -110,7 +99,7 @@
         $dealerBreadcrumbItems[] = [
             'name' => $dealerLocationCity,
             'item' => ($dealerCountySlug && $dealerLocalitySlug)
-                ? route('brand.model.index', ['segment1' => $dealerCountySlug, 'segment2' => $dealerLocalitySlug, 'seller_type' => 'dealer'])
+                ? route('dealers.locality', ['countySlug' => $dealerCountySlug, 'citySlug' => $dealerLocalitySlug])
                 : null,
         ];
     }
@@ -118,8 +107,8 @@
     $dealerBreadcrumbItems[] = ['name' => $dealerDisplayName, 'item' => $dealerUrl];
     $dealerAddressSchema = array_filter([
         'streetAddress' => Str::squish($dealerAddress),
-        'addressLocality' => $profileCity ?: ($dealerAddress === '' ? $dealerLocationCity : null),
-        'addressRegion' => $profileCounty ?: ($dealerAddress === '' ? $dealerLocationCounty : null),
+        'addressLocality' => $dealerLocationCity,
+        'addressRegion' => $dealerLocationCounty,
     ]);
     $dealerSchema = array_filter([
         '@context' => 'https://schema.org',
