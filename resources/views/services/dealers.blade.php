@@ -21,8 +21,8 @@
         ? "Parcuri auto {$locationLabel} – Mașini Second Hand | iaAuto"
         : 'Parcuri auto și Dealeri auto – Mașini Second Hand | iaAuto';
     $metaDescription = $isLocalDirectory
-        ? "Descoperă {$dealerCountLabel} din {$locationLabel} cu {$carCountLabel} în stoc{$priceText}. Compară oferte de la dealeri verificați pe iaAuto!"
-        : 'Parcuri auto și dealeri auto din România. Anunțuri auto cu mașini second-hand verificate, cu garanție, istoric real, opțiuni de rate și buy-back.';
+        ? "Descoperă {$dealerCountLabel} din {$locationLabel} cu {$carCountLabel} în stoc{$priceText}. Compară oferte de la dealeri pe iaAuto!"
+        : 'Parcuri auto și dealeri auto din România. Anunțuri auto cu mașini second-hand cu garanție, istoric real, opțiuni de rate și buy-back.';
     $breadcrumbItems = [
         ['name' => 'Acasă', 'item' => route('services.index')],
         ['name' => 'Parcuri auto', 'item' => route('dealers.index')],
@@ -268,7 +268,7 @@
 
         <div class="mt-5 space-y-4 text-justify text-sm leading-6 text-zinc-700 dark:text-zinc-300 sm:text-base sm:leading-7">
             <p>
-                Achiziția unei mașini second-hand vine la pachet cu multe semne de întrebare, motiv pentru care tot mai mulți cumpărători renunță la tranzacțiile riscante cu persoane fizice și se orientează către parcuri auto și dealeri autorizați. Pe iaAuto, am reunit într-un singur loc cele mai serioase parcuri auto din România, astfel încât tu să ai acces rapid la sute de anunturi auto verificate și la masini de vanzare pregătite de drum.
+                Achiziția unei mașini second-hand vine la pachet cu multe semne de întrebare, motiv pentru care tot mai mulți cumpărători renunță la tranzacțiile riscante cu persoane fizice și se orientează către parcuri auto și dealeri autorizați. Pe iaAuto, am reunit într-un singur loc cele mai serioase parcuri auto din România, astfel încât tu să ai acces rapid la sute de anunțuri auto și la mașini de vânzare pregătite de drum.
             </p>
             <p>
                 Spre deosebire de o vizionare clasică într-o parcare de cartier, experiența oferită de aceste parcuri auto îți aduce avantaje concrete, care îți protejează bugetul și îți oferă liniște pe termen lung:
