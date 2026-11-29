@@ -29,6 +29,10 @@ use App\Http\Controllers\Admin\DealerFeedTrialController;
 
 Route::get('/', [ServiceController::class, 'index'])->name('services.index');
 Route::get('/parcuri-auto', [ServiceController::class, 'dealers'])->name('dealers.index');
+Route::permanentRedirect(
+    '/parcuri-auto/buzau/buzau/best-auto-buzau',
+    '/parcuri-auto/buzau/buzau/best-auto-rulate'
+);
 Route::get(
     '/parcuri-auto/{countySlug}/{citySlug}/{dealerSlug}',
     [ServiceController::class, 'showDealerPortfolio']
