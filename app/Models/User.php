@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -129,6 +130,21 @@ class User extends Authenticatable
     public function dealerLocality()
     {
         return $this->belongsTo(Locality::class, 'locality_id');
+    }
+
+    public function dealerWorkLocations(): HasMany
+    {
+        return $this->hasMany(DealerWorkLocation::class);
+    }
+
+    public function secondaryDealerLocation(): HasOne
+    {
+        return $this->dealerWorkLocations()->one()->where('position', DealerWorkLocation::SECONDARY_POSITION);
+    }
+
+    public function primaryDealerLocation(): HasOne
+    {
+        return $this->dealerWorkLocations()->one()->where('position', DealerWorkLocation::PRIMARY_POSITION);
     }
 
     public function dealerFeedSource(): HasOne

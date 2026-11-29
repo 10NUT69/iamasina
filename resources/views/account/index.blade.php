@@ -981,9 +981,35 @@
                     placeholder="Opțional">
             </div>
 
+            @php
+                $dealerWorkLocationsAvailable = \App\Models\DealerWorkLocation::tableExists();
+                if ($dealerWorkLocationsAvailable) {
+                    $dealerCounties = \App\Models\County::query()->orderBy('name')->get(['id', 'name', 'slug']);
+                    $dealerLocationLabelClass = 'block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider';
+                    $dealerLocationControlClass = 'w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-900 outline-none transition focus:border-[#C81424] focus:ring-2 focus:ring-[#C81424]/20 disabled:opacity-60 dark:border-[#404040] dark:bg-[#2C2C2C] dark:text-white';
+                    $primaryLocality = $accountUser->user_type === 'dealer' ? $accountUser->primaryDealerLocation?->locality : null;
+                    $legacyCounty = trim((string) $accountUser->county);
+                    $legacyCity = trim((string) $accountUser->city);
+                    $primaryCountyId = $primaryLocality?->county_id ?? ($legacyCounty !== ''
+                        ? $dealerCounties->firstWhere('slug', \Illuminate\Support\Str::slug($legacyCounty))?->id
+                        : ($accountUser->county_id ?: $accountUser->dealerLocality?->county_id));
+                    if (!$primaryLocality && $legacyCity === '' && (string) $accountUser->dealerLocality?->county_id === (string) $primaryCountyId) {
+                        $primaryLocality = $accountUser->dealerLocality;
+                    }
+                }
+            @endphp
+            @if($dealerWorkLocationsAvailable)
+                @include('account.partials.dealer-location-selects', [
+                    'locationKind' => 'Primary',
+                    'selectedCountyId' => $primaryCountyId,
+                    'selectedLocality' => $primaryLocality,
+                    'legacyCity' => $legacyCity,
+                    'legacyLocation' => \App\Support\DealerLocation::label($legacyCity, $legacyCounty),
+                ])
+            @else
             <div>
                 <label class="block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Județ</label>
-                <input id="editCounty" type="text" value="{{ auth()->user()->county }}"
+                <input id="editCounty" type="text" value="{{ auth()->user()->county }}" @readonly($accountUser->user_type === 'dealer')
                     class="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-[#404040]
                            bg-white dark:bg-[#2C2C2C] text-gray-900 dark:text-white text-sm font-medium
                            focus:ring-2 focus:ring-[#C81424]/20 focus:border-[#C81424] outline-none transition shadow-sm"
@@ -992,12 +1018,13 @@
 
             <div>
                 <label class="block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Oraș</label>
-                <input id="editCity" type="text" value="{{ auth()->user()->city }}"
+                <input id="editCity" type="text" value="{{ auth()->user()->city }}" @readonly($accountUser->user_type === 'dealer')
                     class="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-[#404040]
                            bg-white dark:bg-[#2C2C2C] text-gray-900 dark:text-white text-sm font-medium
                            focus:ring-2 focus:ring-[#C81424]/20 focus:border-[#C81424] outline-none transition shadow-sm"
                     placeholder="Ex: Cluj-Napoca">
             </div>
+            @endif
 
             <div class="md:col-span-2">
                 <label class="block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Adresă</label>
@@ -1007,6 +1034,10 @@
                            focus:ring-2 focus:ring-[#C81424]/20 focus:border-[#C81424] outline-none transition shadow-sm"
                     placeholder="Stradă, număr">
             </div>
+
+            @if($dealerWorkLocationsAvailable)
+                @include('account.partials.dealer-secondary-location')
+            @endif
 
             <div class="md:col-span-2">
                 <label class="block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Descriere parc auto</label>
@@ -1951,7 +1982,137 @@ function confirmDealerDowngrade() {
     return window.confirm(dealerDowngradeWarning);
 }
 
-function buildProfilePayload({ includePassword = true } = {}) {
+const primaryDealerLocationPicker = initializeDealerLocalityPicker("Primary");
+const secondaryDealerLocationEditor = initializeSecondaryDealerLocationEditor();
+
+function initializeDealerLocalityPicker(kind) {
+    const prefix = "edit" + kind + "Dealer";
+    const county = document.getElementById(prefix + "County");
+    if (!county) return null;
+
+    const locality = document.getElementById(prefix + "Locality");
+    const status = document.getElementById(prefix + "LocalityStatus");
+    const retry = document.getElementById(prefix + "LocalityRetry");
+    const value = () => ({ county_id: county.value || null, locality_id: locality.value || null });
+    let initial = value();
+    let pending;
+
+    async function loadLocalities() {
+        pending?.abort();
+        retry.hidden = true;
+        status.textContent = "";
+        locality.replaceChildren(new Option("Alege mai întâi județul", ""));
+        locality.disabled = true;
+        if (!county.value) return;
+
+        const request = new AbortController();
+        pending = request;
+        status.textContent = "Se încarcă localitățile…";
+        try {
+            const url = county.dataset.localitiesUrl.replace("__county__", encodeURIComponent(county.value));
+            const response = await fetch(url, { headers: { "Accept": "application/json" }, signal: request.signal });
+            if (!response.ok) throw new Error();
+            const choices = await response.json();
+            if (request.signal.aborted) return;
+
+            locality.replaceChildren(new Option("Alege localitatea", ""));
+            for (const choice of choices) locality.add(new Option(choice.name, choice.id));
+            locality.disabled = choices.length === 0;
+            status.textContent = choices.length ? "" : "Județul selectat nu are localități disponibile.";
+        } catch {
+            if (request.signal.aborted) return;
+            status.textContent = "Localitățile nu au putut fi încărcate.";
+            retry.hidden = false;
+        }
+    }
+
+    county.addEventListener("change", loadLocalities);
+    retry.addEventListener("click", loadLocalities);
+
+    return {
+        value,
+        changed() {
+            return county.value !== (initial.county_id || "") || locality.value !== (initial.locality_id || "");
+        },
+        reset() {
+            county.value = "";
+            loadLocalities();
+            initial = value();
+        },
+    };
+}
+
+function initializeSecondaryDealerLocationEditor() {
+    const editor = document.getElementById("secondaryDealerLocationEditor");
+    if (!editor) return null;
+
+    const fields = document.getElementById("secondaryDealerLocationFields");
+    const addButton = document.getElementById("addSecondaryDealerLocation");
+    const removeButton = document.getElementById("removeSecondaryDealerLocation");
+    const picker = initializeDealerLocalityPicker("Secondary");
+    const validationStatus = document.getElementById("secondaryDealerLocationError");
+    const inputs = {
+        address: document.getElementById("editSecondaryDealerAddress"),
+        county_id: document.getElementById("editSecondaryDealerCounty"),
+        locality_id: document.getElementById("editSecondaryDealerLocality"),
+        phone: document.getElementById("editSecondaryDealerPhone"),
+    };
+
+    function value() {
+        if (fields.hidden) return null;
+
+        return Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, input.value.trim() || null]));
+    }
+
+    let saved = value();
+
+    function showFields(show) {
+        fields.hidden = !show;
+        addButton.hidden = show;
+        addButton.setAttribute("aria-expanded", String(show));
+    }
+
+    function showErrors(errors = {}) {
+        for (const [name, input] of Object.entries(inputs)) {
+            input.setAttribute("aria-invalid", String(Boolean(errors[`secondary_location.${name}`])));
+        }
+
+        const message = Object.entries(errors)
+            .find(([name]) => name === "secondary_location" || name.startsWith("secondary_location."))?.[1]?.[0] || "";
+        validationStatus.textContent = message;
+        validationStatus.hidden = !message;
+        return message;
+    }
+
+    addButton.addEventListener("click", () => {
+        showFields(true);
+        inputs.address.focus();
+    });
+    removeButton.addEventListener("click", () => {
+        showFields(false);
+        showErrors();
+        addButton.focus();
+    });
+    return {
+        changes() {
+            const current = value();
+            return JSON.stringify(current) === JSON.stringify(saved) ? {} : { secondary_location: current };
+        },
+        markSaved(location) {
+            saved = location;
+        },
+        reset() {
+            for (const input of Object.values(inputs)) input.value = "";
+            picker.reset();
+            showFields(false);
+            showErrors();
+            saved = null;
+        },
+        showErrors,
+    };
+}
+
+function buildProfilePayload({ includePassword = true, includeSecondaryLocation = true } = {}) {
     const userType = document.getElementById("editUserType")?.value || "individual";
 
     const payload = {
@@ -1972,6 +2133,13 @@ function buildProfilePayload({ includePassword = true } = {}) {
         dealer_description: document.getElementById("editDealerDescription")?.value || null,
     };
 
+    if (userType === "dealer" && primaryDealerLocationPicker) {
+        const primaryLocation = primaryDealerLocationPicker.value();
+        if (currentAccountUserType !== "dealer" || (includeSecondaryLocation && (primaryLocation.locality_id || primaryDealerLocationPicker.changed()))) {
+            payload.primary_location = primaryLocation;
+        }
+    }
+
     // dacă nu e dealer, trimitem null (controller oricum golește)
     if (userType !== "dealer") {
         payload.company_name = null;
@@ -1983,6 +2151,8 @@ function buildProfilePayload({ includePassword = true } = {}) {
         payload.city = null;
         payload.address = null;
         payload.dealer_description = null;
+    } else if (includeSecondaryLocation && secondaryDealerLocationEditor) {
+        Object.assign(payload, secondaryDealerLocationEditor.changes());
     }
 
     return payload;
@@ -2020,6 +2190,10 @@ function profileValidationMessage(data = {}) {
         return "Completeaza telefonul parcului auto.";
     }
 
+    const primaryLocationError = Object.entries(errors)
+        .find(([field]) => field === "primary_location" || field.startsWith("primary_location."))?.[1]?.[0];
+    if (primaryLocationError) return primaryLocationError;
+
     if (errors.county) {
         return "Completeaza judetul parcului auto.";
     }
@@ -2044,7 +2218,7 @@ function profileValidationMessage(data = {}) {
 }
 
 async function submitProfileUpdate({ silent = false, includePassword = true } = {}) {
-    const payload = buildProfilePayload({ includePassword });
+    const payload = buildProfilePayload({ includePassword, includeSecondaryLocation: !silent });
     const userType = payload.user_type;
 
     if (currentAccountUserType === "dealer" && userType === "individual" && !dealerDowngradeConfirmed) {
@@ -2057,6 +2231,8 @@ async function submitProfileUpdate({ silent = false, includePassword = true } = 
         dealerDowngradeConfirmed = true;
         payload.dealer_downgrade_confirmed = true;
     }
+
+    if (!silent) secondaryDealerLocationEditor?.showErrors();
 
     try {
         const res = await fetch("{{ route('profile.ajaxUpdate') }}", {
@@ -2088,7 +2264,8 @@ async function submitProfileUpdate({ silent = false, includePassword = true } = 
         }
 
         if (!res.ok || data.errors || !data.success) {
-            const message = profileValidationMessage(data);
+            const secondaryLocationError = silent ? "" : secondaryDealerLocationEditor?.showErrors(data.errors);
+            const message = secondaryLocationError || profileValidationMessage(data);
             if (!silent) setProfileSavedMessage(message, false);
             return { success: false, message };
         }
@@ -2099,6 +2276,13 @@ async function submitProfileUpdate({ silent = false, includePassword = true } = 
 
         currentAccountUserType = userType;
         dealerDowngradeConfirmed = false;
+
+        if (userType !== "dealer") {
+            primaryDealerLocationPicker?.reset();
+            secondaryDealerLocationEditor?.reset();
+        } else if (Object.hasOwn(payload, "secondary_location")) {
+            secondaryDealerLocationEditor?.markSaved(payload.secondary_location);
+        }
 
         if (includePassword) {
             const passEl = document.getElementById("editPassword");

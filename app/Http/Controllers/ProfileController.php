@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DealerWorkLocation;
+use App\Models\Locality;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
@@ -9,7 +13,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use App\Models\User;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\ImageManager;
 use Throwable;
@@ -21,21 +26,32 @@ class ProfileController extends Controller
      * UPDATE PROFIL (Name, Email, Password + Tip cont + Dealer fields)
      * ------------------------------------------------------------
      */
-    public function ajaxUpdate(Request $request)
+    public function ajaxUpdate(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $isDealerDowngrade = $user?->user_type === 'dealer' && $request->input('user_type') === 'individual';
+
+        return $user->getConnection()->transaction(function () use ($request, $user) {
+            $lockedUser = $user->newQuery()->lockForUpdate()->findOrFail($user->getKey());
+
+            return $this->saveProfile($request, $lockedUser);
+        });
+    }
+
+    private function saveProfile(Request $request, User $user): JsonResponse
+    {
+        $isDealerDowngrade = $user->user_type === 'dealer' && $request->input('user_type') === 'individual';
 
         if ($isDealerDowngrade && ! $request->boolean('dealer_downgrade_confirmed')) {
             return response()->json([
                 'success' => false,
                 'requires_dealer_downgrade_confirmation' => true,
-                'message' => 'Trecerea la persoana fizica sterge datele parcului auto, imaginile, logo-ul si pagina publica.',
+                'message' => 'Trecerea la persoană fizică șterge datele parcului auto, punctele de lucru, imaginile, sigla și pagina publică.',
             ], 422);
         }
 
         $dealerLogoToDelete = null;
         $dealerGalleryToDelete = [];
+        $hasPublicDealerProfile = $user->user_type === 'dealer' && !empty($user->company_name);
         $userColumns = $this->userColumnAvailability([
             'phone_2',
             'phone_3',
@@ -50,6 +66,8 @@ class ProfileController extends Controller
             'email'     => 'required|email|max:120|unique:users,email,' . $user->id,
             'password'  => 'nullable|min:6',
             'user_type' => 'required|in:individual,dealer',
+            'primary_location' => 'prohibited',
+            'secondary_location' => 'prohibited',
         ];
 
         // 🔥 DOAR pentru parc auto
@@ -58,9 +76,31 @@ class ProfileController extends Controller
                 'company_name' => 'required|string|max:150|unique:users,company_name,' . $user->id,
                 'cui'          => 'required|string|max:20',
                 'phone'        => 'required|string|max:30',
-                'county'       => 'required|string|max:100',
-                'city'         => 'required|string|max:100',
+                'county'       => [$hasPublicDealerProfile || $request->has('primary_location') ? 'nullable' : 'required', 'string', 'max:100'],
+                'city'         => [$hasPublicDealerProfile || $request->has('primary_location') ? 'nullable' : 'required', 'string', 'max:100'],
                 'address'      => 'required|string|max:255',
+                'primary_location' => 'sometimes|required|array:county_id,locality_id',
+                'primary_location.county_id' => 'bail|required_with:primary_location|integer|exists:counties,id',
+                'primary_location.locality_id' => [
+                    'bail',
+                    'required_with:primary_location',
+                    'integer',
+                    Rule::exists('localities', 'id')->where('county_id', $request->integer('primary_location.county_id')),
+                ],
+                'secondary_location' => [
+                    'nullable',
+                    'array:address,county_id,locality_id,phone',
+                    'required_array_keys:address,county_id,locality_id,phone',
+                ],
+                'secondary_location.address' => 'required_with:secondary_location|string|max:255',
+                'secondary_location.county_id' => 'bail|required_with:secondary_location|integer|exists:counties,id',
+                'secondary_location.locality_id' => [
+                    'bail',
+                    'required_with:secondary_location',
+                    'integer',
+                    Rule::exists('localities', 'id')->where('county_id', $request->integer('secondary_location.county_id')),
+                ],
+                'secondary_location.phone' => 'required_with:secondary_location|string|max:30',
             ]);
 
             if ($userColumns['phone_2']) {
@@ -76,7 +116,35 @@ class ProfileController extends Controller
             }
         }
 
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, [
+            'primary_location.county_id.required_with' => 'Alege județul punctului de lucru principal.',
+            'primary_location.locality_id.required_with' => 'Alege localitatea punctului de lucru principal.',
+            'primary_location.locality_id.exists' => 'Alege o localitate din județul selectat.',
+            'secondary_location.required_array_keys' => 'Completează adresa, județul, localitatea și telefonul punctului de lucru.',
+            'secondary_location.locality_id.exists' => 'Alege o localitate din județul selectat.',
+        ], [
+            'secondary_location' => 'punct de lucru secundar',
+            'secondary_location.address' => 'adresă secundară',
+            'secondary_location.county_id' => 'județul punctului de lucru',
+            'secondary_location.locality_id' => 'localitatea punctului de lucru',
+            'secondary_location.phone' => 'telefonul punctului de lucru',
+        ]);
+
+        $savingDealer = $validated['user_type'] === 'dealer';
+        $primarySelection = $validated['primary_location'] ?? null;
+        $changesSecondaryLocation = $savingDealer && array_key_exists('secondary_location', $validated);
+        $workLocationsTableExists = ($isDealerDowngrade || $savingDealer) && DealerWorkLocation::tableExists();
+
+        if ($primarySelection && !$workLocationsTableExists) {
+            throw ValidationException::withMessages([
+                'primary_location' => 'Locația principală va putea fi selectată după actualizarea bazei de date.',
+            ]);
+        }
+        if ($changesSecondaryLocation && !$workLocationsTableExists && $validated['secondary_location'] !== null) {
+            throw ValidationException::withMessages([
+                'secondary_location' => 'Punctul de lucru secundar va putea fi salvat după actualizarea bazei de date.',
+            ]);
+        }
 
         // date de bază
         $user->name      = $validated['name'];
@@ -84,13 +152,25 @@ class ProfileController extends Controller
         $user->user_type = $validated['user_type'];
 
         // date firmă
-        if ($validated['user_type'] === 'dealer') {
+        if ($savingDealer) {
             $user->company_name = $validated['company_name'];
             $user->cui          = $validated['cui'];
             $user->phone        = $validated['phone'];
-            $user->county       = $validated['county'];
-            $user->city         = $validated['city'];
             $user->address      = $validated['address'];
+
+            // Existing public profiles keep their original route location.
+            if (!$hasPublicDealerProfile) {
+                if ($primarySelection) {
+                    $newLocality = Locality::query()->with('county')->findOrFail($primarySelection['locality_id']);
+                    $user->county_id = $newLocality->county_id;
+                    $user->locality_id = $newLocality->id;
+                    $user->county = $newLocality->county->name;
+                    $user->city = $newLocality->name;
+                } else {
+                    $user->county = $validated['county'];
+                    $user->city = $validated['city'];
+                }
+            }
 
             if ($userColumns['phone_2']) {
                 $user->phone_2 = $validated['phone_2'] ?? null;
@@ -142,12 +222,46 @@ class ProfileController extends Controller
 
         $user->save();
 
-        if ($dealerLogoToDelete) {
-            $this->deleteDealerLogoFile($user, $dealerLogoToDelete);
+        if ($workLocationsTableExists && $savingDealer) {
+            if ($primarySelection) {
+                $user->dealerWorkLocations()->upsert([
+                    'position' => DealerWorkLocation::PRIMARY_POSITION,
+                    'locality_id' => $primarySelection['locality_id'],
+                    'address' => $user->address,
+                    'phone' => $user->phone,
+                ], ['user_id', 'position'], ['locality_id', 'address', 'phone']);
+            } elseif ($user->wasChanged(['address', 'phone'])) {
+                $user->primaryDealerLocation()->update(['address' => $user->address, 'phone' => $user->phone]);
+            }
         }
 
-        if ($dealerGalleryToDelete) {
-            $this->deleteDealerGalleryFiles($user, $dealerGalleryToDelete);
+        if ($workLocationsTableExists && $isDealerDowngrade) {
+            $user->dealerWorkLocations()->delete();
+        } elseif ($workLocationsTableExists && $changesSecondaryLocation) {
+            $secondaryLocation = $validated['secondary_location'];
+
+            if ($secondaryLocation === null) {
+                $user->secondaryDealerLocation()->delete();
+            } else {
+                $user->dealerWorkLocations()->upsert([
+                    'position' => DealerWorkLocation::SECONDARY_POSITION,
+                    'locality_id' => $secondaryLocation['locality_id'],
+                    'address' => $secondaryLocation['address'],
+                    'phone' => $secondaryLocation['phone'],
+                ], ['user_id', 'position'], ['locality_id', 'address', 'phone']);
+            }
+        }
+
+        if ($dealerLogoToDelete || $dealerGalleryToDelete) {
+            $user->getConnection()->afterCommit(function () use ($user, $dealerLogoToDelete, $dealerGalleryToDelete) {
+                if ($dealerLogoToDelete) {
+                    $this->deleteDealerLogoFile($user, $dealerLogoToDelete);
+                }
+
+                if ($dealerGalleryToDelete) {
+                    $this->deleteDealerGalleryFiles($user, $dealerGalleryToDelete);
+                }
+            });
         }
 
         return response()->json([
