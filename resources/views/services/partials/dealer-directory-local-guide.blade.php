@@ -1,9 +1,5 @@
 @php
     $topBrands = $localStockFacts['topBrands'];
-    $minimumPrice = $localStockFacts['minimumPrice'];
-    $priceLabel = $minimumPrice !== null
-        ? number_format($minimumPrice, floor($minimumPrice) === $minimumPrice ? 0 : 2, ',', '.')
-        : null;
 @endphp
 
 <section aria-labelledby="dealer-directory-guide" class="mt-11 rounded-[1.65rem] border border-zinc-200/80 bg-white p-6 dark:border-zinc-800 dark:bg-[#1E1E1E] sm:mt-16 sm:p-8 lg:p-10">

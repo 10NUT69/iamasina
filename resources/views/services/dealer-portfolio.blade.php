@@ -11,32 +11,19 @@
         return trim(preg_replace('/\s+/', ' ', $value));
     };
 
-    $rawDealerLocationCity = $cleanDealerSeoValue(($dealerLocality ?? null)?->name ?? $dealer->city);
-    $dealerLocationCounty = $cleanDealerSeoValue(($dealerCounty ?? null)?->name ?? $dealer->county);
+    $rawDealerLocationCity = $dealerStockPlace['city'] ?? null;
+    $dealerLocationCounty = $dealerStockPlace['county'] ?? null;
     $dealerLocationCity = \App\Support\DealerLocation::localityName($rawDealerLocationCity, $dealerLocationCounty) ?: null;
     $activeCount = $activeStockCount;
     $seoStock = number_format($activeCount, 0, ',', '.') . ($activeCount === 1 ? ' mașină' : ' mașini') . ' second hand în stoc';
     $seoLocality = $dealerLocationCity ?: $dealerLocationCounty;
-    $seoTitlePrefix = 'Parc auto ';
-    $seoTitleSubject = $dealerDisplayName . ($seoLocality ? ' ' . $seoLocality : '');
-    $dealerSeoTitle = $seoTitlePrefix . $seoTitleSubject . ' – Rate, Leasing & Buyback';
-
-    if (mb_strlen($dealerSeoTitle) > 60) {
-        $shortTitleSuffix = ' – Rate & Leasing';
-        $titleSubjectLimit = 60 - mb_strlen($seoTitlePrefix . $shortTitleSuffix . '…');
-        $dealerSeoTitle = $seoTitlePrefix . \Illuminate\Support\Str::limit($seoTitleSubject, $titleSubjectLimit, '…', preserveWords: true) . $shortTitleSuffix;
-    }
+    $seoTitleSubject = implode(' ', array_filter(['Parc auto', $dealerName, $seoLocality]));
+    $dealerSeoTitle = $seoTitleSubject . ' – Mașini Second Hand | iaAuto';
 
     $seoLocation = \App\Support\DealerLocation::label($dealerLocationCity, $dealerLocationCounty);
-    $seoDescriptionSubject = $dealerDisplayName . ($seoLocation !== '' ? ' din ' . $seoLocation : '');
-    $dealerSeoDescription = 'Descoperă oferta parcului auto ' . $seoDescriptionSubject . ': ' . $seoStock
+    $seoDescriptionSubject = 'parcului auto' . ($dealerName !== '' ? ' ' . $dealerName : '') . ($seoLocality ? ' din ' . $seoLocality : '');
+    $dealerSeoDescription = 'Descoperă oferta ' . $seoDescriptionSubject . ': ' . $seoStock
         . '. Posibilitate de achiziție Cash, Rate, Leasing sau Buyback!';
-
-    if (mb_strlen($dealerSeoDescription) > 155) {
-        $shortDescriptionTail = ': ' . $seoStock . '. Cash, Rate, Leasing sau Buyback!';
-        $dealerSeoDescription = \Illuminate\Support\Str::limit($seoDescriptionSubject, 154 - mb_strlen($shortDescriptionTail), '…', preserveWords: true)
-            . $shortDescriptionTail;
-    }
 
     $galleryUrls = $dealer->dealer_gallery_urls;
     $dealerLogoUrl = $dealer->dealer_logo_url ?? null;
@@ -105,9 +92,9 @@
     $dealerDescriptionRaw = trim((string) $dealer->dealer_description);
     $dealerDescriptionDisplay = \Illuminate\Support\Str::limit($dealerDescriptionRaw, $dealerDescriptionLimit, '');
     $hasDealerDescription = $dealerDescriptionDisplay !== '';
-    $dealerCountySlug = ($dealerCounty ?? null)?->slug ?: ($dealerLocationCounty ? \Illuminate\Support\Str::slug($dealerLocationCounty) : null);
-    $dealerLocalitySlug = ($dealerLocality ?? null)?->slug ?: ($rawDealerLocationCity ? \Illuminate\Support\Str::slug($rawDealerLocationCity) : null);
-    $dealerCountyId = ($dealerCounty ?? null)?->id ?: $dealer->county_id;
+    $dealerCountySlug = $dealerStockPlace['countySlug'] ?? null;
+    $dealerLocalitySlug = $dealerStockPlace['citySlug'] ?? null;
+    $dealerCountyId = $dealerStockPlace['countyId'] ?? null;
     $dealerBreadcrumbItems = [
         ['name' => 'Acasă', 'item' => route('services.index')],
         ['name' => 'Parcuri auto', 'item' => route('dealers.index')],

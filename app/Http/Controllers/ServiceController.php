@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Notifications\ServicePublishedConfirmation;
 use App\Services\TemporaryServiceImages;
 use App\Support\DealerLocation;
+use App\Support\RomanianLocalityNames;
 use App\Support\ServiceImageStorage;
 use App\Support\ServiceShowHeading;
 
@@ -264,13 +265,7 @@ public function dealers(Request $request, ?string $countySlug = null, ?string $c
     $localityIds = $locality?->pluck('localityId')->unique()->all() ?? [];
     $this->scopeDealerDirectoryStock($stockQuery, $countyIds, $localityIds);
     $placesByDealer = ($selectedPlace ?? $stockPlaces)->groupBy('dealerId');
-    $dealerPlaces = $placesByDealer->map(function (Collection $places) {
-        $rankedPlaces = $places->sortBy([['stockCount', 'desc'], ['label', 'asc']]);
-
-        return $rankedPlaces->firstWhere('localityId', '!=', null)
-            ?? $rankedPlaces->firstWhere('countyId', '!=', null)
-            ?? $rankedPlaces->first();
-    });
+    $dealerPlaces = $placesByDealer->map(fn (Collection $places) => $this->primaryDealerStockPlace($places));
 
     $directory->load([
         'services' => function ($services) use ($countyIds, $localityIds) {
@@ -304,7 +299,7 @@ public function dealers(Request $request, ?string $countySlug = null, ?string $c
 
         return [
             'id' => $dealer->id,
-            'name' => $name,
+            'name' => DealerLocation::withoutPlaceNames($name, $place['city'], $place['county']) ?: 'Parc auto',
             'location' => $place['label'],
             'url' => $dealer->dealer_public_url ?: route('cars.index', ['seller_type' => 'dealer']),
             'logo' => $dealer->dealer_logo_url,
@@ -403,24 +398,34 @@ private function dealerDirectoryStockPlaces(Builder $stockQuery): Collection
         ->select('services.user_id', 'services.county_id', 'services.locality_id')
         ->selectRaw('COUNT(*) AS stock_count')
         ->groupBy('services.user_id', 'services.county_id', 'services.locality_id')
-        ->with(['county:id,name,slug', 'locality:id,county_id,name,slug', 'locality.county:id,name,slug'])
+        ->with(['county:id,name,slug', 'locality:id,county_id,siruta_code,name,slug', 'locality.county:id,name,slug'])
         ->get()
         ->map(function (Service $stock) {
             $locality = $stock->locality;
             $county = $locality?->county ?? $stock->county;
+            $city = $locality ? RomanianLocalityNames::displayName((int) $locality->siruta_code, $locality->name) : null;
 
             return [
                 'dealerId' => (int) $stock->user_id,
                 'countyId' => $county?->id,
                 'localityId' => $locality?->id,
                 'county' => $county?->name,
-                'city' => $locality?->name,
+                'city' => $city,
                 'countySlug' => $county?->slug,
                 'citySlug' => $locality?->slug,
-                'label' => DealerLocation::label($locality?->name, $county?->name),
+                'label' => DealerLocation::label($city, $county?->name),
                 'stockCount' => (int) $stock->stock_count,
             ];
         });
+}
+
+private function primaryDealerStockPlace(Collection $places): ?array
+{
+    $rankedPlaces = $places->sortBy([['stockCount', 'desc'], ['label', 'asc']]);
+
+    return $rankedPlaces->firstWhere('localityId', '!=', null)
+        ?? $rankedPlaces->firstWhere('countyId', '!=', null)
+        ?? $rankedPlaces->first();
 }
 
 private function scopeDealerDirectoryStock(Builder $query, array $countyIds, array $localityIds): void
@@ -508,20 +513,17 @@ public function showDealerPortfolio(Request $request, string $countySlug, string
         return redirect()->to($canonicalUrl, 301);
     }
 
-    $dealerLocality = $dealer->locality_id
-        ? Locality::query()->select('id', 'county_id', 'name', 'slug')->find($dealer->locality_id)
-        : null;
-    $dealerCounty = $dealer->county_id
-        ? County::query()->select('id', 'name', 'slug')->find($dealer->county_id)
-        : null;
-
-    if (!$dealerCounty && $dealerLocality?->county_id) {
-        $dealerCounty = County::query()->select('id', 'name', 'slug')->find($dealerLocality->county_id);
-    }
-
     $baseQuery = Service::query()
         ->where('status', 'active')
         ->where('user_id', $dealer->id);
+
+    $dealerStockPlace = $this->primaryDealerStockPlace($this->dealerDirectoryStockPlaces($baseQuery));
+    $dealerName = DealerLocation::withoutPlaceNames(
+        Str::squish($dealer->company_name ?: $dealer->name ?: ''),
+        $dealerStockPlace['city'] ?? null,
+        $dealerStockPlace['county'] ?? null,
+    );
+    $dealerDisplayName = $dealerName ?: 'Parc auto';
 
     $stockFilters = $this->dealerStockFilters($baseQuery, $request);
     ['selectedBrandId' => $selectedBrandId, 'selectedModelId' => $selectedModelId] = $stockFilters;
@@ -545,7 +547,6 @@ public function showDealerPortfolio(Request $request, string $countySlug, string
     $services = $servicesQuery->get();
 
     $totalCount = $services->count();
-    $dealerDisplayName = Str::squish($dealer->company_name ?: $dealer->name ?: '') ?: 'Parc auto';
     $selectionText = $selectedBrandId ? ' conform selecției tale' : '';
     $dealerOffer = ' în oferta ' . $dealerDisplayName;
     $stockHeadingLabel = match ($totalCount) {
@@ -565,8 +566,8 @@ public function showDealerPortfolio(Request $request, string $countySlug, string
     return view('services.dealer-portfolio', [
         'dealer' => $dealer,
         'dealerDisplayName' => $dealerDisplayName,
-        'dealerCounty' => $dealerCounty,
-        'dealerLocality' => $dealerLocality,
+        'dealerName' => $dealerName,
+        'dealerStockPlace' => $dealerStockPlace,
         'services' => $services,
         'totalCount' => $totalCount,
         'stockHeadingLabel' => $stockHeadingLabel,

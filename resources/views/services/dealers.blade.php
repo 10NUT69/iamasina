@@ -12,12 +12,17 @@
     };
     $dealerCountLabel = $countLabel($dealersTotal, 'parc auto', 'parcuri auto');
     $carCountLabel = $countLabel($dealerActiveServicesTotal, 'mașină second hand', 'mașini second hand');
+    $minimumPrice = $localStockFacts['minimumPrice'] ?? null;
+    $priceLabel = $minimumPrice !== null
+        ? number_format($minimumPrice, floor($minimumPrice) === $minimumPrice ? 0 : 2, ',', '.')
+        : null;
+    $priceText = $priceLabel !== null ? ", de la {$priceLabel} EUR" : '';
     $metaTitle = $isLocalDirectory
-        ? "Parcuri auto {$locationLabel} – Mașini în rate, Leasing & Buyback | iaAuto"
-        : 'Parcuri auto și Dealeri auto din România - iaAuto';
+        ? "Parcuri auto {$locationLabel} – Mașini Second Hand | iaAuto"
+        : 'Parcuri auto și Dealeri auto – Mașini Second Hand | iaAuto';
     $metaDescription = $isLocalDirectory
-        ? "Descoperă {$dealerCountLabel} din {$locationLabel}: {$carCountLabel} în stoc. Oferte cu achiziție Cash, Rate, Leasing sau Buyback pe iaAuto!"
-        : 'Parcuri auto și dealeri auto din România pe iaAuto. Vezi stocuri auto, anunțuri active, mașini de vânzare și pagini dedicate pentru fiecare dealer';
+        ? "Descoperă {$dealerCountLabel} din {$locationLabel} cu {$carCountLabel} în stoc{$priceText}. Compară oferte de la dealeri verificați pe iaAuto!"
+        : 'Parcuri auto și dealeri auto din România. Anunțuri auto cu mașini second-hand verificate, cu garanție, istoric real, opțiuni de rate și buy-back.';
     $breadcrumbItems = [
         ['name' => 'Acasă', 'item' => route('services.index')],
         ['name' => 'Parcuri auto', 'item' => route('dealers.index')],
@@ -46,14 +51,14 @@
     }
 
     $firstDealerPosition = $dealers->firstItem() ?: 1;
-    $dealerListItems = $dealers->values()->map(function ($dealer, $index) use ($dealerPlaces, $firstDealerPosition) {
-        $dealerName = \Illuminate\Support\Str::squish($dealer->company_name ?: $dealer->name ?: '') ?: 'Parc auto';
+    $dealerNames = $dealerCards->pluck('name', 'id');
+    $dealerListItems = $dealers->values()->map(function ($dealer, $index) use ($dealerPlaces, $dealerNames, $firstDealerPosition) {
         $dealerUrl = $dealer->dealer_canonical_url ?: ($dealer->dealer_public_url ?: route('cars.index', ['seller_type' => 'dealer']));
         $dealerCity = $dealerPlaces[$dealer->id]['city'];
         $dealerCounty = $dealerPlaces[$dealer->id]['county'];
         $dealerSchema = [
             '@type' => 'AutoDealer',
-            'name' => $dealerName,
+            'name' => $dealerNames[$dealer->id],
             'url' => $dealerUrl,
         ];
         $address = [
@@ -150,13 +155,19 @@
                 ])>
                     <img src="{{ asset('images/dealer-directory-hero.webp') }}" alt="" fetchpriority="high" decoding="async"
                          class="dealer-directory-hero-photo absolute inset-0 -z-20 h-full w-full object-cover">
-                    <div class="relative max-w-[15rem] min-[430px]:max-w-xs sm:max-w-sm lg:max-w-[17rem] xl:max-w-[21rem]">
-                        <h1 class="text-[1.75rem] font-black leading-[0.98] tracking-tight text-gray-950 min-[360px]:text-[1.9rem] sm:text-[2.35rem] lg:text-[2rem] xl:text-[2.35rem] dark:text-white">{{ $isLocalDirectory ? $dealersPageName : 'Parcuri auto și dealeri din România' }}</h1>
+                    <div class="relative max-w-[15rem] min-[430px]:max-w-xs sm:max-w-sm">
+                        <h1 class="text-[1.75rem] font-black leading-[0.98] tracking-tight text-gray-950 min-[360px]:text-[1.9rem] sm:text-[2.35rem] lg:text-[2rem] xl:text-[2.35rem] dark:text-white">
+                            @if($isLocalDirectory)
+                                {{ $dealersPageName }}
+                            @else
+                                Parcuri auto &amp; <span class="text-[#C81424] dark:text-red-300">Dealeri auto</span>
+                            @endif
+                        </h1>
                         <p class="mt-2 text-sm font-semibold leading-snug text-gray-600 sm:text-base dark:text-gray-200">
                             @if($isLocalDirectory)
-                                Anunțuri auto și mașini second hand în rate, leasing sau cash oferite de parcurile auto din {{ $locationLabel }}.
+                                Anunțuri auto cu mașini second hand de vânzare oferite de parcuri auto și dealeri din {{ $locationLabel }}.
                             @else
-                                Anunțuri auto cu mașini de vânzare oferite de profesioniștii în domeniu
+                                Anunțuri auto cu mașini second hand de vânzare oferite de parcuri auto și dealeri auto
                             @endif
                         </p>
                         <ul class="mt-2 flex flex-wrap gap-x-2.5 gap-y-1 text-[0.68rem] font-black tracking-wide text-[#A31822] dark:text-red-200" aria-label="Servicii auto">
