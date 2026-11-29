@@ -235,10 +235,8 @@
             <p x-show="waitingForNationalCards" style="display: none" role="status" class="py-3 text-sm text-zinc-700 dark:text-zinc-300"
                x-text="previewState === 'failed' ? 'Apasă Caută pentru a vedea rezultatele.' : 'Se încarcă parcurile auto…'"></p>
 
-            <template x-if="!waitingForNationalCards && resultCount === 0">
-                <p role="status" class="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-[#1E1E1E] dark:text-zinc-200">
-                    Nu am găsit parcuri auto pentru selecția ta.
-                </p>
+            <template x-if="emptySearchMessage">
+                <p role="status" x-text="emptySearchMessage" class="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-[#1E1E1E] dark:text-zinc-200"></p>
             </template>
 
             @if($dealers->hasPages())

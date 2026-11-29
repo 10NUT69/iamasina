@@ -555,7 +555,7 @@
         </button>
 
         <div id="dealerGalleryTouchArea" class="flex h-full w-full touch-pan-y select-none items-center justify-center px-4 py-16 sm:px-20">
-            <img id="dealerGalleryImage" src="" alt="{{ $dealer->company_name }} galerie" class="max-h-full max-w-full rounded-lg object-contain shadow-2xl">
+            <img id="dealerGalleryImage" src="{{ $firstGalleryUrl }}" alt="{{ $dealerDisplayName }} galerie" class="max-h-full max-w-full rounded-lg object-contain shadow-2xl">
         </div>
 
         <div class="absolute bottom-4 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-3 rounded-full bg-white/10 px-4 py-2 text-sm font-bold text-white backdrop-blur">

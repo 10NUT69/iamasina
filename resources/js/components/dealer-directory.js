@@ -36,6 +36,14 @@ export default function dealerDirectory({ search, locationLabel, previewUrl }) {
             return Array.from(this.$refs.dealerCards?.children ?? []).filter(card => this.matches(card)).length;
         },
 
+        get emptySearchMessage() {
+            if (this.searchTerms.length && !this.waitingForNationalCards && this.resultCount === 0) {
+                return 'Nu am găsit parcuri auto pentru selecția ta.';
+            }
+
+            return '';
+        },
+
         matches(card) {
             const terms = this.searchTerms;
 
