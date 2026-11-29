@@ -56,6 +56,8 @@ class ServiceController extends Controller
     private const DEALERS_PER_PAGE = 24;
     private const DEALER_DIRECTORY_STOCK_LIMIT = 8;
     private const DEALER_DIRECTORY_STOCK_PER_DEALER = 2;
+    private const DEALER_PORTFOLIO_VIEW = 'services.dealer-portfolio';
+    private const DEALER_STOCK_PER_PAGE = 12;
     private const LISTING_SORTS = [
         'newest' => ['created_at', 'desc'],
         'price_asc' => ['price_eur', 'asc'],
@@ -525,45 +527,63 @@ public function showDealerPortfolio(Request $request, string $countySlug, string
     );
     $dealerDisplayName = $dealerName ?: 'Parc auto';
 
-    $stockFilters = $this->dealerStockFilters($baseQuery, $request);
+    $legacyPortfolio = self::DEALER_PORTFOLIO_VIEW === 'services.dealer-portfolio-old';
+    $stockFilters = $this->dealerStockFilters($baseQuery, $request, $legacyPortfolio);
     ['selectedBrandId' => $selectedBrandId, 'selectedModelId' => $selectedModelId] = $stockFilters;
-
+    $wantsJson = $request->expectsJson();
+    $wantsStockFragment = !$legacyPortfolio && $wantsJson && $request->header('X-Dealer-Stock-Fragment') === '1';
     $servicesQuery = (clone $baseQuery)->with([
-        'county',
-        'locality',
-        'category',
-        'user',
-        'combustibil',
-        'cutieViteze',
-        'brandRel',
-        'modelRel',
-        'normaPoluare',
+        ...$this->listingServiceCardRelations(),
+        'locality.county:id,slug',
+        'generation.model.brand',
     ]);
 
     $this->applyDealerStockFilters($servicesQuery, $selectedBrandId, $selectedModelId);
+    $this->applyListingFilters($servicesQuery, new Request($stockFilters['selectedStockFilters']));
     $this->withFavoriteStateForCurrentUser($servicesQuery);
 
     $selectedSort = $this->applyListingSort($servicesQuery, $request->query('sort'));
-    $services = $servicesQuery->get();
+    if ($legacyPortfolio || ($wantsJson && !$wantsStockFragment)) {
+        $services = $servicesQuery->get();
+        $totalCount = $services->count();
+    } else {
+        $services = $servicesQuery->paginate(self::DEALER_STOCK_PER_PAGE)->withQueryString()->fragment('dealer-listings');
+        $totalCount = $services->total();
+        if ($services->currentPage() > $services->lastPage()) {
+            return redirect()->to($services->url($services->lastPage()));
+        }
+    }
 
-    $totalCount = $services->count();
-    $selectionText = $selectedBrandId ? ' conform selecției tale' : '';
+    if ($wantsStockFragment) {
+        return response()->json([
+            'html' => view('services.partials.dealer-profile-stock-results', [
+                'dealer' => $dealer,
+                'dealerUrl' => $canonicalPath ? url($canonicalPath) : url()->current(),
+                'services' => $services,
+                'totalCount' => $totalCount,
+                'activeStockCount' => $stockFilters['activeStockCount'],
+            ])->render(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    $hasStockFilters = $selectedBrandId || collect($stockFilters['selectedStockFilters'])->contains(fn ($value) => $value !== null);
+    $selectionText = $hasStockFilters ? ' conform selecției tale' : '';
     $dealerOffer = ' în oferta ' . $dealerDisplayName;
     $stockHeadingLabel = match ($totalCount) {
-        0 => $selectedBrandId ? 'Nu am găsit autoturisme' . $selectionText . $dealerOffer : 'Momentan nu sunt autoturisme' . $dealerOffer,
+        0 => $hasStockFilters ? 'Nu am găsit autoturisme' . $selectionText . $dealerOffer : 'Momentan nu sunt autoturisme' . $dealerOffer,
         1 => 'Am găsit un autoturism' . $selectionText . $dealerOffer,
         default => 'Am găsit ' . number_format($totalCount, 0, ',', '.') . ' autoturisme'
             . $selectionText . $dealerOffer,
     };
 
-    if ($request->expectsJson()) {
+    if ($wantsJson) {
         return response()->json([
             'html' => view('services.partials.service_cards_horizontal', ['services' => $services])->render(),
             'heading' => $stockHeadingLabel,
         ]);
     }
 
-    return view('services.dealer-portfolio', [
+    return view(self::DEALER_PORTFOLIO_VIEW, [
         'dealer' => $dealer,
         'dealerDisplayName' => $dealerDisplayName,
         'dealerName' => $dealerName,
@@ -572,6 +592,7 @@ public function showDealerPortfolio(Request $request, string $countySlug, string
         'totalCount' => $totalCount,
         'stockHeadingLabel' => $stockHeadingLabel,
         'selectedSort' => $selectedSort,
+        'hasStockFilters' => (bool) $hasStockFilters,
         ...$stockFilters,
     ]);
 }
@@ -1114,31 +1135,38 @@ public function indexAutoPath(
         return $sort;
     }
 
-    private function dealerStockFilters(Builder $stock, Request $request): array
+    private function dealerStockFilters(Builder $stock, Request $request, bool $legacyPortfolio): array
     {
+        $stockAttributes = $legacyPortfolio ? [] : [
+            'caroserie_id' => Caroserie::class,
+            'combustibil_id' => Combustibil::class,
+            'cutie_viteze_id' => CutieViteze::class,
+        ];
+        $stockColumns = ['brand_id', 'model_id', ...array_keys($stockAttributes)];
         $stockCounts = (clone $stock)
-            ->select('brand_id', 'model_id')
+            ->select($stockColumns)
             ->selectRaw('COUNT(*) as stock_count')
-            ->groupBy('brand_id', 'model_id')
+            ->groupBy($stockColumns)
             ->get();
 
         $activeStockCount = (int) $stockCounts->sum('stock_count');
         $countsByBrand = $stockCounts->whereNotNull('brand_id')->groupBy('brand_id');
         $brandCounts = $countsByBrand->map(fn ($counts) => (int) $counts->sum('stock_count'));
-        $modelCountsByBrand = $countsByBrand->map(fn ($counts) => $counts->whereNotNull('model_id')->pluck('stock_count', 'model_id'));
+        $modelCountsByBrand = $countsByBrand->map(fn ($counts) => $counts->whereNotNull('model_id')
+            ->groupBy('model_id')->map(fn ($models) => (int) $models->sum('stock_count')));
 
-        $stockOption = static fn ($item, $count) => [
-            'value' => $item->id,
-            'name' => $item->name,
-            'label' => $item->name . ' (' . number_format($count, 0, ',', '.') . ')',
-            'count' => (int) $count,
+        $stockOption = static fn (int $id, string $name, int $count) => [
+            'value' => $id,
+            'name' => $name,
+            'label' => $name . ' (' . number_format($count, 0, ',', '.') . ')',
+            'count' => $count,
         ];
 
         $brands = CarBrand::query()
             ->whereIn('id', $brandCounts->keys())
             ->ordered()
             ->get(['id', 'name'])
-            ->map(fn ($brand) => $stockOption($brand, $brandCounts[$brand->id]));
+            ->map(fn ($brand) => $stockOption($brand->id, $brand->name, $brandCounts[$brand->id]));
 
         $selectedBrandId = $request->integer('brand_id') ?: null;
         if ($selectedBrandId && ! $brands->contains('value', $selectedBrandId)) {
@@ -1153,7 +1181,7 @@ public function indexAutoPath(
             ->filter(fn ($model) => isset($modelCountsByBrand[$model->car_brand_id][$model->id]))
             ->groupBy('car_brand_id')
             ->map(fn ($models) => $models
-                ->map(fn ($model) => $stockOption($model, $modelCountsByBrand[$model->car_brand_id][$model->id]))
+                ->map(fn ($model) => $stockOption($model->id, $model->name, $modelCountsByBrand[$model->car_brand_id][$model->id]))
                 ->values());
 
         $models = $carData->get($selectedBrandId, collect());
@@ -1162,7 +1190,33 @@ public function indexAutoPath(
             $selectedModelId = null;
         }
 
-        return compact('activeStockCount', 'brands', 'models', 'carData', 'selectedBrandId', 'selectedModelId');
+        $stockFilterOptions = [];
+        $selectedStockFilters = [];
+        foreach ($stockAttributes as $field => $lookup) {
+            $counts = $stockCounts->whereNotNull($field)->groupBy($field)
+                ->map(fn ($rows) => (int) $rows->sum('stock_count'));
+            $options = $lookup::query()->whereIn('id', $counts->keys())
+                ->orderBy('nume')
+                ->get(['id', 'nume'])
+                ->map(fn ($option) => $stockOption($option->id, $option->nume, $counts[$option->id]));
+
+            $selected = filter_var($request->query($field), FILTER_VALIDATE_INT);
+            $stockFilterOptions[$field] = $options;
+            $selectedStockFilters[$field] = $options->contains('value', $selected ?: null) ? $selected : null;
+        }
+
+        if (!$legacyPortfolio) {
+            foreach (['year_min', 'year_max', 'km_min', 'km_max', 'price_min', 'price_max'] as $field) {
+                $filterType = str_starts_with($field, 'price_') ? FILTER_VALIDATE_FLOAT : FILTER_VALIDATE_INT;
+                $value = filter_var($request->query($field), $filterType, ['options' => ['min_range' => 0]]);
+                $selectedStockFilters[$field] = $value === false ? null : $value;
+            }
+        }
+
+        return compact(
+            'activeStockCount', 'brands', 'models', 'carData', 'selectedBrandId', 'selectedModelId',
+            'stockFilterOptions', 'selectedStockFilters',
+        );
     }
 
     private function applyDealerStockFilters(Builder $query, ?int $brandId, ?int $modelId): void
