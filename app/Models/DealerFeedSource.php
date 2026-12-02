@@ -11,18 +11,20 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 class DealerFeedSource extends Model
 {
     public const DEFAULT_PROFILE = 'wordpress-1';
+    public const PLUS_AUTO_PROFILE = 'plus-auto-api';
 
     protected $fillable = ['dealer_id', 'name', 'url', 'profile', 'mapping'];
 
     protected $attributes = ['profile' => self::DEFAULT_PROFILE];
 
-    protected $hidden = ['url'];
+    protected $hidden = ['url', 'api_token'];
 
     protected function casts(): array
     {
         return [
             'dealer_id' => 'integer',
             'mapping' => 'array',
+            'api_token' => 'encrypted',
             'last_check' => 'array',
             'last_checked_at' => 'datetime',
             'location_overrides' => 'array',
@@ -75,6 +77,7 @@ class DealerFeedSource extends Model
         return $this->dealer_id === $other->dealer_id
             && $this->url === $other->url
             && $this->profile === $other->profile
+            && (! $this->isPlusAuto() || $this->getRawOriginal('api_token') === $other->getRawOriginal('api_token'))
             && $this->mapping === $other->mapping
             && $this->location_overrides === $other->location_overrides
             && ($this->last_check['run_id'] ?? null) === ($other->last_check['run_id'] ?? null);
@@ -83,6 +86,16 @@ class DealerFeedSource extends Model
     public function domain(): string
     {
         return parse_url($this->url, PHP_URL_HOST) ?: '';
+    }
+
+    public function isPlusAuto(): bool
+    {
+        return $this->profile === self::PLUS_AUTO_PROFILE;
+    }
+
+    public function photoDomain(): string
+    {
+        return config('dealer-feeds.profiles.'.$this->profile.'.photo_domain') ?? $this->domain();
     }
 
     public static function branchLocationKey(string $branch): string

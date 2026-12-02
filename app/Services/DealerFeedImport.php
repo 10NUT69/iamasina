@@ -15,7 +15,10 @@ use Illuminate\Support\Str;
 
 class DealerFeedImport
 {
-    public function __construct(private DealerFeedSimulation $simulation) {}
+    public function __construct(
+        private DealerFeedSimulation $simulation,
+        private DealerFeedModelMapping $modelMapping,
+    ) {}
 
     public function queue(DealerFeedSource $source, int $runId, string $fingerprint): void
     {
@@ -49,6 +52,7 @@ class DealerFeedImport
             }
 
             $report = $this->confirmedPlan($source, $runId, $fingerprint, lockAds: true);
+            $this->modelMapping->record($source, $report['model_mappings']);
             if (! $this->hasChanges($report)) {
                 $this->applyBaselines($report);
                 app(DealerFeedCheck::class)->discardFile($run, $source, deleteRun: true);
@@ -73,6 +77,7 @@ class DealerFeedImport
             if ($report['blocked'] || ($stock >= 4 && ($counts['missing'] + $counts['withdrawn']) * 2 > $stock)) {
                 return;
             }
+            $this->modelMapping->record($source, $report['model_mappings']);
             if (! $this->hasChanges($report)) {
                 $this->applyBaselines($report);
                 return;
@@ -225,7 +230,7 @@ class DealerFeedImport
 
     private function queuePhotos(DealerFeedListing $listing, DealerFeedRun $run, DealerFeedSource $source, array $photos, bool $updatesGallery = false): void
     {
-        $job = new DownloadDealerFeedPhotos($listing->id, $run->id, $source->domain(), $photos);
+        $job = new DownloadDealerFeedPhotos($listing->id, $run->id, $source->photoDomain(), $photos);
         $job->updatesGallery = $updatesGallery;
         Bus::dispatch($job->onConnection('dealer_feeds')->onQueue('dealer-import-photos'));
     }

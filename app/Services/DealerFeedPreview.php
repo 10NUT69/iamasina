@@ -42,12 +42,16 @@ class DealerFeedPreview
         $profile = $this->profile($profileKey);
         [$rows, $columns, $currency] = $this->parse($content, $profile);
         $suggested = $this->suggestMapping($columns, $profile['columns']);
+        $previewRows = $profileKey === DealerFeedSource::PLUS_AUTO_PROFILE
+            ? array_filter($rows, fn ($row) => ($row['status'] ?? '') === 'active')
+            : $rows;
 
         return [
             'columns' => $columns,
             'suggested' => $suggested,
             'item_count' => count($rows),
-        ] + $this->summarize($rows, $mapping + $suggested, $profileKey, $profile, $currency);
+        ] + $this->summarize($previewRows, $mapping + $suggested, $profileKey, $profile, $currency)
+            + ($profileKey === DealerFeedSource::PLUS_AUTO_PROFILE ? ['active_count' => count($previewRows)] : []);
     }
 
     public function entries(string $content, array $mapping, string $profileKey): \Generator

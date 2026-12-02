@@ -46,7 +46,7 @@ class SyncDealerFeed implements ShouldQueue, ShouldBeUnique
         }
 
         try {
-            $import->synchronize($source, $download->fetch($source->url));
+            $import->synchronize($source, $download->fetchSource($source, automatic: true));
         } catch (DealerFeedException) {
             // Invalid or unavailable feeds leave no history or stored response.
         }

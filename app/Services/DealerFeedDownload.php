@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\DealerFeedSource;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
@@ -12,6 +14,21 @@ class DealerFeedDownload
 {
     private const MAX_BYTES = 5 * 1024 * 1024;
     private const MAX_REDIRECTS = 3;
+
+    public function fetchSource(DealerFeedSource $source, bool $automatic = false): string
+    {
+        if ($source->isPlusAuto()) {
+            try {
+                $token = $source->api_token;
+            } catch (DecryptException) {
+                throw new DealerFeedException('Tokenul Plus-Auto nu poate fi citit. Înlocuiește-l din Admin.');
+            }
+
+            return app(PlusAutoFeed::class)->snapshot($token, $automatic ? 135 : 25);
+        }
+
+        return $this->fetch($source->url);
+    }
 
     public function fetch(string $url): string
     {

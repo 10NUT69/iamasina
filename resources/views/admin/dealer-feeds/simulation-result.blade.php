@@ -3,13 +3,19 @@
     @if ($simulationError)
         <p role="alert" class="text-red-700">{{ $simulationError }}</p>
     @else
+        @php($mappingNotices = array_filter($report['model_mappings'], fn ($mapping) => $mapping['state'] !== \App\Models\DealerFeedMappingNotice::MAPPED))
         @if ($report['blocked'])
             <p class="font-semibold text-red-700">Simularea a găsit blocaje. Verifică motivele de mai jos.</p>
+        @elseif ($mappingNotices)
+            <p class="font-semibold text-amber-800">{{ count($mappingNotices) }} mapări de verificat. Cazurile vor apărea în istoricul de mapări după confirmare.</p>
         @else
             <p class="font-semibold text-emerald-800">Toate anunțurile au trecut verificarea datelor.</p>
         @endif
         <p class="text-slate-700">
             {{ $report['total'] }} verificate · {{ $report['new'] }} noi și valide · {{ $report['linked'] }} deja asociate și valide · {{ $report['blocked'] }} blocate
+            @if ($source->isPlusAuto() && $report['change_counts']['skipped'])
+                · {{ $report['change_counts']['skipped'] }} omise
+            @endif
         </p>
         @if ($report['is_sync'])
             @include('admin.dealer-feeds.sync-counts', ['counts' => $report['change_counts']])
@@ -46,14 +52,14 @@
         <p class="text-slate-600">Simularea verifică datele și asocierile cu anunțurile existente. Pozele nu sunt descărcate.</p>
         @php($changes = $report['change_counts'])
         @php($hasChanges = $changes['new'] + $changes['updated'] + $changes['withdrawn'] + $changes['reactivated'] > 0)
-        @if ($report['blocked'] === 0 && $hasChanges && $latestImport?->import_status !== 'queued' && ! $latestImport?->import_waiting && ! $galleryWaiting)
+        @if ($report['blocked'] === 0 && ($hasChanges || $mappingNotices) && $latestImport?->import_status !== 'queued' && ! $latestImport?->import_waiting && ! $galleryWaiting)
             <form method="POST" action="{{ route('admin.dealer-feeds.import', $source) }}"
-                  data-confirm-message="{{ $report['is_sync'] ? 'Aplici modificările din această verificare?' : 'Pornești importul. Anunțurile vor fi publicate automat după procesarea pozelor. Continui?' }}"
+                  data-confirm-message="{{ ! $hasChanges ? 'Salvezi mapările de verificat în istoric?' : ($report['is_sync'] ? 'Aplici modificările din această verificare?' : 'Pornești importul. Anunțurile vor fi publicate automat după procesarea pozelor. Continui?') }}"
                   onsubmit="return confirm(this.dataset.confirmMessage)">
                 @csrf
                 <input type="hidden" name="run_id" value="{{ $report['run_id'] }}">
                 <input type="hidden" name="fingerprint" value="{{ $report['fingerprint'] }}">
-                <x-primary-button>{{ $report['is_sync'] ? 'Aplică sincronizarea' : 'Importă toate' }}</x-primary-button>
+                <x-primary-button>{{ ! $hasChanges ? 'Salvează istoricul de mapări' : ($report['is_sync'] ? 'Aplică sincronizarea' : 'Importă toate') }}</x-primary-button>
             </form>
         @endif
 

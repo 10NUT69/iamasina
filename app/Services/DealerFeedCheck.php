@@ -17,7 +17,7 @@ class DealerFeedCheck
     public function run(DealerFeedSource $source): ?string
     {
         try {
-            $content = $this->download->fetch($source->url);
+            $content = $this->download->fetchSource($source);
             $result = $this->preview->inspect($content, $source->mapping ?? [], $source->profile);
             if (! $result['item_count']) {
                 throw new DealerFeedException('Feedul nu conține anunțuri.');

@@ -7,6 +7,7 @@
         $columns = $check['columns'] ?? [];
         $suggested = $check['suggested'] ?? [];
         $hasSnapshot = isset($check['item_count'], $check['run_id']);
+        $selectedProfile = old('profile', $source->profile);
     @endphp
 
     <div class="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
@@ -32,7 +33,7 @@
         @endif
 
         <form method="POST" action="{{ $source->exists ? route('admin.dealer-feeds.update', $source) : route('admin.dealer-feeds.store') }}"
-              class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+              class="space-y-4 rounded-xl border border-slate-200 bg-white p-5" x-data="{ profile: @js($selectedProfile) }">
             @csrf
             @if ($source->exists)
                 @method('PATCH')
@@ -66,9 +67,9 @@
             </div>
             <div>
                 <x-input-label for="profile" value="Model de import" />
-                <select id="profile" name="profile" class="mt-1 block w-full rounded-md border-slate-300" required>
+                <select id="profile" name="profile" x-model="profile" class="mt-1 block w-full rounded-md border-slate-300" required>
                     @foreach ($profiles as $key => $profile)
-                        <option value="{{ $key }}" @selected(old('profile', $source->profile) === $key)>{{ $profile['label'] }}</option>
+                        <option value="{{ $key }}" @selected($selectedProfile === $key)>{{ $profile['label'] }}</option>
                     @endforeach
                 </select>
                 <p class="mt-1 text-sm text-slate-600">Modelul aplică automat maparea. Dacă îl schimbi, sursa preia setările noului model.</p>
@@ -77,13 +78,10 @@
                 <x-input-label for="name" value="Numele sursei (opțional)" />
                 <x-text-input id="name" name="name" class="mt-1 block w-full" :value="old('name', $source->name)" maxlength="120" />
             </div>
-            <div>
-                <x-input-label for="url" value="URL feed" />
-                <x-text-input id="url" name="url" type="url" class="mt-1 block w-full" :value="$source->url" maxlength="4096" autocomplete="off" spellcheck="false" required />
-            </div>
+            @include('admin.dealer-feeds.source-connection')
 
-            @if ($columns !== [])
-                <fieldset class="space-y-3 border-t border-slate-200 pt-4">
+            @if ($columns !== [] && ! $source->isPlusAuto())
+                <fieldset class="space-y-3 border-t border-slate-200 pt-4" x-show="profile !== 'plus-auto-api'">
                     <legend class="px-1 font-semibold text-slate-800">Maparea câmpurilor</legend>
                     <p class="text-sm text-slate-600">
                         {{ $hasSnapshot ? 'Corecțiile salvate se aplică fișierului verificat.' : 'Testează feedul pentru a salva fișierul folosit la previzualizare.' }}
@@ -199,7 +197,10 @@
                 @if (isset($check['error']))
                     <p role="alert" class="text-sm text-red-700">{{ $check['error'] }}</p>
                 @elseif (isset($check['item_count']))
-                    <p class="text-sm font-semibold text-slate-800">{{ $check['item_count'] }} anunțuri citite din {{ strtoupper($profiles[$source->profile]['format'] ?? 'xml') }}</p>
+                    <p class="text-sm font-semibold text-slate-800">{{ $check['item_count'] }} anunțuri citite din {{ $source->isPlusAuto() ? 'Plus-Auto API' : strtoupper($profiles[$source->profile]['format'] ?? 'xml') }}</p>
+                    @if (isset($check['active_count']))
+                        <p class="text-sm text-slate-600">{{ $check['active_count'] }} autoturisme active, {{ $check['item_count'] - $check['active_count'] }} anunțuri indisponibile sau din alte categorii.</p>
+                    @endif
                     @if (($check['tested_mapping'] ?? []) !== $mapping)
                         <p class="text-sm text-amber-800">Maparea a fost schimbată. Retestează feedul pentru rezultate actuale.</p>
                     @endif

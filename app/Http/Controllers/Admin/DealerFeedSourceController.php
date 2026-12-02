@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\DealerFeedMappingNotice;
 use App\Models\DealerFeedRun;
 use App\Models\DealerFeedSource;
 use App\Models\Locality;
@@ -12,6 +13,7 @@ use App\Services\DealerFeedException;
 use App\Services\DealerFeedImport;
 use App\Services\DealerFeedPreview;
 use App\Services\DealerFeedSimulation;
+use App\Services\PlusAutoFeed;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,8 +35,13 @@ class DealerFeedSourceController extends Controller
             ->latest('id')->paginate(15, ['*'], 'verificari')->withQueryString();
         $dealers = $this->dealers();
         $profiles = config('dealer-feeds.profiles');
+        $mappingNotices = DealerFeedMappingNotice::query()
+            ->with(['source:id,dealer_id,name', 'source.dealer:id,name,company_name'])
+            ->orderByRaw('resolved_at IS NULL DESC')
+            ->latest('last_seen_at')->latest('id')
+            ->paginate(15, ['*'], 'mapari')->withQueryString()->fragment('istoric-mapari');
 
-        return view('admin.dealer-feeds.index', compact('sources', 'runs', 'dealers', 'profiles'));
+        return view('admin.dealer-feeds.index', compact('sources', 'runs', 'dealers', 'profiles', 'mappingNotices'));
     }
 
     public function create(): Response
@@ -150,22 +157,32 @@ class DealerFeedSourceController extends Controller
     private function save(Request $request, DealerFeedSource $source, DealerFeedCheck $checks): RedirectResponse
     {
         $knownColumns = array_unique(array_merge([self::AUTOMATIC_MAPPING], $source->last_check['columns'] ?? [], array_values($source->mapping ?? [])));
+        $plusAuto = $request->input('profile', $source->profile) === DealerFeedSource::PLUS_AUTO_PROFILE;
         $validator = Validator::make($request->all(), [
             'dealer_id' => $source->exists
                 ? ['sometimes', 'integer', Rule::in([$source->dealer_id])]
                 : ['required', 'integer', Rule::exists('users', 'id')->where('user_type', 'dealer')],
             'name' => ['nullable', 'string', 'max:120'],
-            'url' => ['required', 'string', 'url:https', 'max:4096'],
+            'url' => $plusAuto ? ['exclude'] : ['required', 'string', 'url:https', 'max:4096'],
+            'api_token' => $plusAuto
+                ? [Rule::requiredIf(! $source->getRawOriginal('api_token')), 'nullable', 'string', 'max:1024', 'regex:#\A[A-Za-z0-9._+/=~-]+\z#D']
+                : ['exclude'],
             'profile' => ['sometimes', 'required', Rule::in(array_keys(config('dealer-feeds.profiles')))],
-            'mapping' => ['sometimes', 'array:'.implode(',', array_keys(DealerFeedPreview::FIELDS))],
-            'mapping.*' => ['nullable', 'string', 'max:255', Rule::in($knownColumns)],
-        ], attributes: ['url' => 'URL feed', 'dealer_id' => 'dealer', 'name' => 'numele sursei']);
+            'mapping' => $plusAuto ? ['exclude'] : ['sometimes', 'array:'.implode(',', array_keys(DealerFeedPreview::FIELDS))],
+            'mapping.*' => $plusAuto ? ['exclude'] : ['nullable', 'string', 'max:255', Rule::in($knownColumns)],
+        ], attributes: ['url' => 'URL feed', 'api_token' => 'tokenul API', 'dealer_id' => 'dealer', 'name' => 'numele sursei']);
 
         if ($validator->fails()) {
             return back()->withErrors($validator)->withInput($request->only(['dealer_id', 'name', 'profile', 'mapping']));
         }
 
         $data = $validator->validated();
+        $token = $data['api_token'] ?? null;
+        unset($data['api_token']);
+        if ($plusAuto) {
+            $data['url'] = PlusAutoFeed::STOCK_URL;
+            $data['mapping'] = null;
+        }
         $data['name'] ??= $source->name ?? mb_substr((string) parse_url($data['url'], PHP_URL_HOST), 0, 120);
         if (isset($data['mapping'])) {
             $overrides = array_filter($data['mapping'], fn ($value) => $value !== self::AUTOMATIC_MAPPING);
@@ -174,7 +191,31 @@ class DealerFeedSourceController extends Controller
 
         $creating = ! $source->exists;
         $startCheck = $creating && $request->boolean('test_feed');
-        $source = DB::transaction(function () use ($source, $data, $creating, $checks) {
+        try {
+            $source = $this->persistSource($source, $data, $token, $checks);
+        } catch (DealerFeedException $exception) {
+            return back()->withErrors(['feed' => $exception->getMessage()])->withInput($request->only(['dealer_id', 'name', 'profile', 'mapping']));
+        }
+
+        if ($creating && ! $source->wasRecentlyCreated && (
+            $plusAuto || ! $startCheck || $source->url !== $data['url'] || $source->profile !== ($data['profile'] ?? DealerFeedSource::DEFAULT_PROFILE)
+        )) {
+            return redirect()->route('admin.dealer-feeds.edit', $source)->withErrors([
+                'dealer_id' => 'Dealerul are deja o sursă. Modifică sursa existentă.',
+            ]);
+        }
+
+        if ($startCheck) {
+            return $this->check($source, $checks);
+        }
+
+        return redirect()->route('admin.dealer-feeds.edit', $source)->with('status', 'Sursa a fost salvată.');
+    }
+
+    private function persistSource(DealerFeedSource $source, array $data, ?string $token, DealerFeedCheck $checks): DealerFeedSource
+    {
+        return DB::transaction(function () use ($source, $data, $token, $checks) {
+            $creating = ! $source->exists;
             if ($creating) {
                 $dealer = User::query()->lockForUpdate()->findOrFail($data['dealer_id']);
                 abort_unless($dealer->user_type === 'dealer', 422);
@@ -187,11 +228,31 @@ class DealerFeedSourceController extends Controller
                 unset($data['dealer_id']);
             }
 
+            $wasPlusAuto = $source->isPlusAuto();
             $source->fill($data);
-            if ($source->exists && $source->isDirty('profile')) {
-                $source->mapping = null;
+            if ($source->isPlusAuto()) {
+                if ($token !== null) {
+                    $source->api_token = $token;
+                } elseif (! $source->getRawOriginal('api_token')) {
+                    throw new DealerFeedException('Introdu tokenul API Plus-Auto pentru această sursă.');
+                }
+            } elseif ($wasPlusAuto) {
+                $source->api_token = null;
             }
-            if ($source->isDirty(['url', 'profile'])) {
+
+            if ($source->exists && $source->isDirty('profile')) {
+                if ($wasPlusAuto !== $source->isPlusAuto() && $source->listings()->exists()) {
+                    throw new DealerFeedException('Sursa are deja anunțuri asociate și nu poate schimba modelul în sau din Plus-Auto API.');
+                }
+                $source->mapping = null;
+                if ($wasPlusAuto || $source->isPlusAuto()) {
+                    $source->location_overrides = null;
+                }
+            }
+            if ($source->isDirty(['url', 'profile', 'api_token'])) {
+                if ($source->exists && ($wasPlusAuto || $source->isPlusAuto()) && $source->hasWorkInProgress()) {
+                    throw new DealerFeedException('Așteaptă să se termine importul în curs înainte să schimbi conexiunea Plus-Auto.');
+                }
                 $preview = $source->runs()->whereNull('import_status')->find($source->last_check['run_id'] ?? 0);
                 if ($preview) {
                     $checks->discardFile($preview, $source, deleteRun: true);
@@ -205,20 +266,6 @@ class DealerFeedSourceController extends Controller
 
             return $source;
         });
-
-        if ($creating && ! $source->wasRecentlyCreated && (
-            ! $startCheck || $source->url !== $data['url'] || $source->profile !== ($data['profile'] ?? DealerFeedSource::DEFAULT_PROFILE)
-        )) {
-            return redirect()->route('admin.dealer-feeds.edit', $source)->withErrors([
-                'dealer_id' => 'Dealerul are deja o sursă. Modifică linkul sau modelul aici.',
-            ]);
-        }
-
-        if ($startCheck) {
-            return $this->check($source, $checks);
-        }
-
-        return redirect()->route('admin.dealer-feeds.edit', $source)->with('status', 'Sursa a fost salvată.');
     }
 
     private function form(DealerFeedSource $source, array $simulation = []): Response

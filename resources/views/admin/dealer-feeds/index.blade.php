@@ -4,6 +4,7 @@
     <div class="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-6">
         <header class="flex flex-wrap items-center justify-between gap-4">
             <h1 class="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Import anunțuri</h1>
+            <a href="#istoric-mapari" class="text-sm font-semibold text-slate-700 underline">Istoric mapări</a>
             <a href="{{ route('admin.users.dealers.create') }}" target="_blank" rel="noopener"
                class="inline-flex items-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
                 Adaugă dealer
@@ -16,7 +17,9 @@
                 <p class="mt-1 text-sm text-slate-600">Salvezi sursa și mergi direct la mapare și previzualizare.</p>
             </div>
 
-            <form method="POST" action="{{ route('admin.dealer-feeds.store') }}" class="space-y-5 p-5 sm:p-7">
+            @php($selectedProfile = old('profile', \App\Models\DealerFeedSource::DEFAULT_PROFILE))
+            <form method="POST" action="{{ route('admin.dealer-feeds.store') }}" class="space-y-5 p-5 sm:p-7"
+                  x-data="{ profile: @js($selectedProfile) }">
                 @csrf
                 <input type="hidden" name="test_feed" value="1">
                 <div class="grid gap-4 sm:grid-cols-2">
@@ -34,9 +37,9 @@
                     </div>
                     <div>
                         <x-input-label for="profile" value="Model de import" />
-                        <select id="profile" name="profile" required class="mt-1.5 block w-full rounded-lg border-slate-300 text-sm">
+                        <select id="profile" name="profile" x-model="profile" required class="mt-1.5 block w-full rounded-lg border-slate-300 text-sm">
                             @foreach ($profiles as $key => $profile)
-                                <option value="{{ $key }}" @selected(old('profile', \App\Models\DealerFeedSource::DEFAULT_PROFILE) === $key)>
+                                <option value="{{ $key }}" @selected($selectedProfile === $key)>
                                     {{ $profile['label'] }}
                                 </option>
                             @endforeach
@@ -44,12 +47,7 @@
                         <x-input-error :messages="$errors->get('profile')" class="mt-1" />
                     </div>
                 </div>
-                <div>
-                    <x-input-label for="url" value="Linkul complet al feedului" />
-                    <x-text-input id="url" name="url" type="url" placeholder="https://..."
-                                  class="mt-1.5 block w-full rounded-lg text-sm" maxlength="4096" autocomplete="off" spellcheck="false" required />
-                    <x-input-error :messages="$errors->get('url')" class="mt-1" />
-                </div>
+                @include('admin.dealer-feeds.source-connection', ['source' => null])
                 <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                     <p class="text-sm text-slate-600">Fișierul verificat este păstrat temporar pentru previzualizare.</p>
                     <button type="submit" class="rounded-lg bg-[#C81424] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#A7101E]">
@@ -76,6 +74,8 @@
                 {{ $sources->links() }}
             </section>
         @endif
+
+        @include('admin.dealer-feeds.mapping-history')
 
         <section aria-labelledby="feed-history" class="space-y-3">
             <h2 id="feed-history" class="text-xl font-semibold text-slate-900 dark:text-slate-100">Istoric importuri și sincronizări</h2>

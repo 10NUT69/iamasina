@@ -23,9 +23,11 @@ use Throwable;
 
 class DealerFeedTrialImport
 {
-    public function __construct(private DealerFeedCheck $checks, private DealerFeedPreview $preview)
-    {
-    }
+    public function __construct(
+        private DealerFeedCheck $checks,
+        private DealerFeedPreview $preview,
+        private DealerFeedModelMapping $modelMapping,
+    ) {}
 
     public function review(DealerFeedSource $source, string $externalId, ?int $localityId = null): array
     {
@@ -71,23 +73,39 @@ class DealerFeedTrialImport
                 $locality = $selected;
             }
         }
+        $profile = config('dealer-feeds.profiles.'.$source->profile, []);
         $brands = once(fn () => CarBrand::query()->get(['id', 'name', 'slug']));
         $brand = $this->match($brands, $entry['brand'], 'name');
         if (! $brand) {
-            $alias = config('dealer-feeds.brand_aliases.'.$this->key($entry['brand']), '');
+            $brandKey = $this->key($entry['brand']);
+            $alias = $profile['brand_aliases'][$brandKey] ?? config('dealer-feeds.brand_aliases.'.$brandKey, '');
             $brand = $this->match($brands, $alias, 'name');
         }
         $models = $brand ? once(fn () => $brand->models()->get(['id', 'name', 'slug'])) : [];
         $model = $this->match($models, $entry['model'], 'name');
         if (! $model && $brand) {
-            $aliases = config('dealer-feeds.model_aliases.'.$this->key($brand->name), []);
-            $model = $this->match($models, $aliases[$this->key($entry['model'])] ?? '', 'name');
+            $brandKey = $this->key($brand->name);
+            $modelKey = $this->key($entry['model']);
+            $profileAlias = $profile['model_aliases'][$brandKey][$modelKey] ?? null;
+            $alias = $profileAlias ?? config('dealer-feeds.model_aliases.'.$brandKey.'.'.$modelKey, '');
+            $model = $this->match($models, $alias, 'name', preferExactName: $profileAlias !== null);
+        }
+        $modelFallback = $source->isPlusAuto() && $brand && ! $model;
+        if ($modelFallback) {
+            $model = $this->modelMapping->otherModel($models);
         }
         $title = $this->plainText($entry['title']);
         $description = $this->plainText($entry['description']);
         $year = $this->integer($entry['year'], 1886, now()->year + 1);
         $warnings = [];
         $errors = [];
+
+        if ($modelFallback && $model) {
+            $warnings[] = 'Modelul Plus-Auto „'.($entry['model'] ?: 'nespecificat').'” va fi încadrat la «Alt model» pentru '.$brand->name.'.';
+        }
+        if ($source->isPlusAuto() && $entry['status'] !== 'active') {
+            $errors[] = 'Proba este disponibilă pentru autoturismele active din Plus-Auto.';
+        }
 
         if ($dealer->user_type !== 'dealer' || $dealer->is_active === false) {
             $errors[] = 'Sursa trebuie să aparțină unui dealer activ.';
@@ -101,8 +119,12 @@ class DealerFeedTrialImport
         if (! $category) {
             $errors[] = 'Categoria Autoturisme nu există în iaAuto.';
         }
-        if (! $brand || ! $model) {
-            $errors[] = 'Marca și modelul din feed nu au o asociere unică în catalogul iaAuto.';
+        if ($modelFallback && ! $model) {
+            $errors[] = 'Marca '.$brand->name.' nu are o opțiune «Alt model» în catalog pentru codul „'.($entry['model'] ?: 'nespecificat').'”.';
+        } elseif (! $brand || ! $model) {
+            $errors[] = $source->isPlusAuto()
+                ? 'Marca sau modelul din Plus-Auto nu are o asociere unică în catalogul iaAuto ('.$entry['brand'].' / '.$entry['model'].').'
+                : 'Marca și modelul din feed nu au o asociere unică în catalogul iaAuto.';
         }
         if ($year === null) {
             $errors[] = 'Anul de fabricație valid este obligatoriu.';
@@ -188,17 +210,20 @@ class DealerFeedTrialImport
         $catalog = ['brand' => $brand?->name, 'model' => $model?->name, 'county' => $county?->name, 'locality' => $locality?->name];
         foreach ($lookup as $field => [$column, $class]) {
             $value = $entry[$field];
-            $aliases = config('dealer-feeds.value_aliases.'.$field, []);
-            $match = $value === '' ? null : $this->match(once(fn () => $class::all(['id', 'nume'])), $aliases[$this->key($value)] ?? $value, 'nume');
+            $key = $this->key($value);
+            $name = $profile['value_aliases'][$field][$key] ?? config('dealer-feeds.value_aliases.'.$field.'.'.$key, $value);
+            $match = $value === '' ? null : $this->match(once(fn () => $class::all(['id', 'nume'])), $name, 'nume');
             $catalog[$field] = $match?->nume;
             $attributes[$column] = $match?->id;
             if ($value !== '' && ! $match) {
-                $warnings[] = DealerFeedPreview::FIELDS[$field].' nu are o asociere unică și va rămâne necompletată.';
+                $label = DealerFeedPreview::FIELDS[$field];
+                $warnings[] = $label.($source->isPlusAuto() ? ' ('.$value.')' : '').' nu are o asociere unică și va rămâne necompletată.';
             }
         }
 
         return [
             'values' => $entry,
+            'model_mapping' => $source->isPlusAuto() ? $this->modelMapping->describe($entry, $title, $brand, $model, $modelFallback) : null,
             'catalog' => $catalog,
             'needs_location' => $needsLocation,
             'branch_location' => $branchLocation,
@@ -292,13 +317,16 @@ class DealerFeedTrialImport
                 'photo_processed' => 0,
                 'messages' => $review['warnings'],
             ])->save();
+            if ($review['model_mapping']) {
+                $this->modelMapping->record($currentSource, [$review['model_mapping']]);
+            }
 
             return $trial;
         });
 
         if ($review['photos'] !== []) {
             try {
-                $job = new DownloadDealerFeedTrialPhotos($trial->id, $trial->run_id, $source->domain(), $review['photos']);
+                $job = new DownloadDealerFeedTrialPhotos($trial->id, $trial->run_id, $source->photoDomain(), $review['photos']);
                 Bus::dispatch($job->onQueue(config('queue.service_images_queue')));
             } catch (Throwable) {
                 $trial->finish(0, [...$trial->messages, 'Nu s-a putut programa descărcarea pozelor.'], 'failed');
@@ -308,13 +336,20 @@ class DealerFeedTrialImport
         return $trial;
     }
 
-    private function match(iterable $entries, string $value, string $label): mixed
+    private function match(iterable $entries, string $value, string $label, bool $preferExactName = false): mixed
     {
         $key = $this->key($value);
         if ($key === '') {
             return null;
         }
-        $matches = collect($entries)->filter(fn ($entry) => $this->key($entry->{$label}) === $key || $this->key($entry->slug ?? '') === $key);
+        $entries = collect($entries);
+        if ($preferExactName) {
+            $matches = $entries->whereStrict($label, $value);
+            if ($matches->count() === 1) {
+                return $matches->first();
+            }
+        }
+        $matches = $entries->filter(fn ($entry) => $this->key($entry->{$label}) === $key || $this->key($entry->slug ?? '') === $key);
 
         return $matches->count() === 1 ? $matches->first() : null;
     }

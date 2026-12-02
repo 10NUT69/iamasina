@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\DealerFeedListing;
+use App\Models\DealerFeedMappingNotice;
 use App\Models\DealerFeedSource;
 use App\Models\Service;
 use App\Support\ServiceImageStorage;
@@ -31,6 +32,11 @@ class DealerFeedSimulation
             'service' => fn ($query) => $query->when($lockAds, fn ($ads) => $ads->lockForUpdate()),
             'trial:id,listing_id,status',
         ])->get()->keyBy('external_key');
+        if ($automatic && $source->isPlusAuto() && ! $linked->contains(fn (DealerFeedListing $listing) =>
+            $listing->import_status === 'published' && $listing->service?->user_id === $source->dealer_id
+                && isset($idCounts[$listing->external_id]))) {
+            throw new DealerFeedException('Inventarul Plus-Auto nu conține niciun ID publicat pentru această sursă. Verifică asocierea în Admin.');
+        }
 
         $result = [
             'run_id' => $run?->id,
@@ -47,6 +53,7 @@ class DealerFeedSimulation
             'locations' => [],
             'branches' => [],
             'issues' => [],
+            'model_mappings' => [],
         ];
         $digest = hash_init('sha256');
         hash_update($digest, json_encode([
@@ -102,6 +109,7 @@ class DealerFeedSimulation
                 $details = [];
                 $gallery = false;
                 $baseline = null;
+                $modelMapping = null;
                 if ($action === null && $errors === []) {
                     $review = $this->listings->prepareListing($source, $entry);
                     $attributes = $review['attributes'];
@@ -109,14 +117,32 @@ class DealerFeedSimulation
                     $errors = $review['errors'];
                     $warnings = $review['warnings'];
                     $title = $attributes['title'];
-                    $this->addLocationChoice($result, $entry, $review, $key);
-                    if ($review['photo_total'] > ServiceImageStorage::MAX_IMAGES) {
-                        $warnings[] = 'Se vor lua în calcul doar primele '.ServiceImageStorage::MAX_IMAGES.' de poze.';
+                    $modelMapping = $review['model_mapping'];
+                    if (in_array($modelMapping['state'] ?? null, [DealerFeedMappingNotice::UNKNOWN_BRAND, DealerFeedMappingNotice::MISSING_OTHER_MODEL], true)) {
+                        $action = 'skipped';
+                        $warnings[] = 'Anunțul rămâne în afara importului până la completarea mapării.';
+                        $warnings = [...$warnings, ...$errors];
+                        $errors = [];
+                    } else {
+                        $this->addLocationChoice($result, $entry, $review, $key);
+                        if ($review['photo_total'] > ServiceImageStorage::MAX_IMAGES) {
+                            $warnings[] = 'Se vor lua în calcul doar primele '.ServiceImageStorage::MAX_IMAGES.' de poze.';
+                        }
+                        $action = 'new';
+                        if ($service && ($service->status === 'active' || $listing->feed_withdrawn || $returningFromFeed)) {
+                            $fallback = ($modelMapping['state'] ?? null) === DealerFeedMappingNotice::FALLBACK;
+                            if ($fallback && $service->brand_id === $attributes['brand_id'] && $service->model_id !== null) {
+                                $attributes['model_id'] = $service->model_id;
+                            }
+                            ['action' => $action, 'gallery' => $gallery, 'baseline' => $baseline, 'details' => $details] =
+                                $this->changes->existing($listing, $attributes, $photos);
+                        }
                     }
-                    $action = 'new';
-                    if ($service && ($service->status === 'active' || $listing->feed_withdrawn || $returningFromFeed)) {
-                        ['action' => $action, 'gallery' => $gallery, 'baseline' => $baseline, 'details' => $details] =
-                            $this->changes->existing($listing, $attributes, $photos);
+                }
+                if ($errors === [] && $modelMapping) {
+                    $result['model_mappings'][$modelMapping['mapping_key']] ??= $modelMapping;
+                    if ($modelMapping['state'] !== DealerFeedMappingNotice::MAPPED) {
+                        hash_update($digest, json_encode($modelMapping, JSON_THROW_ON_ERROR));
                     }
                 }
                 hash_update($digest, json_encode([
