@@ -15,15 +15,19 @@
         <link rel="canonical" href="{{ url()->current() }}">
     @endif
 
+    @php
+        $socialTitleSection = view()->hasSection('social_title') ? 'social_title' : 'meta_title';
+        $socialDescriptionSection = view()->hasSection('social_description') ? 'social_description' : 'meta_description';
+    @endphp
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="iaAuto">
     <meta property="og:url" content="@yield('og_url', url()->current())">
-    <meta property="og:title" content="@yield('meta_title', view()->hasSection('title') ? view()->getSection('title') : 'Anunțuri auto de vânzare')">
-    <meta property="og:description" content="@yield('meta_description', 'Găsește anunțuri auto curate din zona ta.')">
+    <meta property="og:title" content="@yield($socialTitleSection, view()->hasSection('title') ? view()->getSection('title') : 'Anunțuri auto de vânzare')">
+    <meta property="og:description" content="@yield($socialDescriptionSection, 'Găsește anunțuri auto curate din zona ta.')">
     <meta property="og:image" content="@yield('meta_image', asset('images/social-share.webp'))">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="@yield('meta_title', view()->hasSection('title') ? view()->getSection('title') : 'Anunțuri auto de vânzare')">
-    <meta name="twitter:description" content="@yield('meta_description', 'Găsește anunțuri auto curate din zona ta.')">
+    <meta name="twitter:title" content="@yield($socialTitleSection, view()->hasSection('title') ? view()->getSection('title') : 'Anunțuri auto de vânzare')">
+    <meta name="twitter:description" content="@yield($socialDescriptionSection, 'Găsește anunțuri auto curate din zona ta.')">
     <meta name="twitter:image" content="@yield('meta_image', asset('images/social-share.webp'))">
 
 @verbatim

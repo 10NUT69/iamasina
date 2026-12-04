@@ -2,19 +2,63 @@
 
 @section('title', 'Adaugă anunț nou')
 
+@php
+    $publishCanonical = 'https://iaauto.ro/anunturi-auto-de-vanzare/adauga-anunt';
+    $maxPhotos = \App\Support\ServiceImageStorage::MAX_IMAGES;
+    $maxPhotoSize = \App\Support\ServiceImageStorage::MAX_IMAGE_MIB;
+
+    $faq = [
+        'Chiar este gratuit să public anunțuri auto pe iaAuto.ro?' =>
+            'Da, publicarea este 100% gratuită și nelimitată. Nu percepem taxe de publicare sau comisioane la vânzarea autoturismului.',
+        'Trebuie să îmi fac cont ca să vând o mașină?' =>
+            'Nu. Poți adăuga un anunț auto gratuit fără cont obligatoriu, în mai puțin de 2 minute. Contul este opțional și îți permite să administrezi sau să actualizezi anunțul mai ușor ulterior.',
+        'Câte poze pot încărca în anunț?' =>
+            "Fiecare anunț auto gratuit permite încărcarea a până la {$maxPhotos} de imagini (maxim {$maxPhotoSize} MB per fotografie), pentru ca potențialii cumpărători să vadă toate detaliile mașinii.",
+    ];
+
+    $faqSchema = [
+        '@context' => 'https://schema.org',
+        '@type' => 'FAQPage',
+        'mainEntity' => [],
+    ];
+
+    foreach ($faq as $question => $answer) {
+        $faqSchema['mainEntity'][] = [
+            '@type' => 'Question',
+            'name' => $question,
+            'acceptedAnswer' => ['@type' => 'Answer', 'text' => $answer],
+        ];
+    }
+@endphp
+
+@section('meta_title', 'Publică Anunțuri Auto Gratuite – Vinde Mașina Fără Taxe | iaAuto')
+@section('meta_description', "Publică anunțuri auto gratuite și nelimitate pe iaAuto.ro. Fără cont obligatoriu, până la {$maxPhotos} de poze și publicare în 2 minute. Vinde mașina rapid, fără comisioane!")
+@section('og_url', $publishCanonical)
+@section('social_title', 'Publică Anunțuri Auto Gratuite – Anunțuri Nelimitate | iaAuto')
+@section('social_description', "Ai o mașină de vânzare? Publică gratuit în 2 minute, fără cont obligatoriu și încarcă până la {$maxPhotos} de imagini.")
+@section('meta_image', 'https://iaauto.ro/images/social-share.webp')
+
+@section('canonical')
+    <link rel="canonical" href="{{ $publishCanonical }}">
+@endsection
+
+@section('schema')
+    <script type="application/ld+json">@json($faqSchema)</script>
+@endsection
+
 @section('content')
 
-<div class="publish-form-shell mx-auto mt-6 mb-20 w-full max-w-3xl px-2 sm:mt-8 sm:px-6 xl:max-w-[50%] xl:px-0">
+<div class="publish-form-shell mx-auto mt-6 w-full max-w-3xl px-2 sm:mt-8 sm:px-6 xl:max-w-[50%] xl:px-0">
 
     {{-- HEADER SIMPLIFICAT --}}
     <div class="flex flex-col md:flex-row justify-between items-end mb-8 gap-4">
         <div>
             <h1 class="text-2xl md:text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">
-    Publică mașina gratuit
-</h1>
-<p class="text-gray-500 dark:text-gray-400 text-sm mt-1">
-    Fără cont obligatoriu. Completezi 3 pași simpli și publici în 1-2 minute.
-</p>
+                Publică anunțuri auto gratuite
+            </h1>
+            <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">
+                Anunțuri nelimitate, fără cont obligatoriu. Completezi 3 pași simpli și publici mașina în 1-2 minute.
+            </p>
         </div>
         
         {{-- STEPPER --}}
@@ -525,6 +569,22 @@
     </form>
 </div>
 
+<section class="publish-faq" aria-label="Întrebări frecvente despre anunțuri auto gratuite">
+    <h2>De ce să publici anunțuri auto gratuite pe iaAuto.ro?</h2>
+    <p>
+        Pe <strong>iaAuto.ro</strong> poți publica <strong>anunțuri auto gratuite</strong> rapid și fără taxe de listare. Indiferent dacă ești proprietar și vinzi mașina personală sau reprezinți un parc auto, ai la dispoziție publicare nelimitată, afișarea seriei de șasiu (VIN) pentru transparență și contact direct cu cumpărătorii.
+    </p>
+
+    <div class="publish-faq-questions">
+        @foreach ($faq as $question => $answer)
+            <div>
+                <h3>{{ $question }}</h3>
+                <p>{{ $answer }}</p>
+            </div>
+        @endforeach
+    </div>
+</section>
+
 <div id="submitOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm px-4">
     <div class="max-w-md rounded-2xl bg-white p-6 text-center shadow-2xl dark:bg-[#1E1E1E]">
         <div class="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-slate-900"></div>
@@ -538,6 +598,47 @@
 @push('page_styles')
 <style>
     html { scrollbar-gutter: stable; }
+    .publish-faq {
+        max-width: 800px;
+        margin: 48px auto 24px;
+        padding: 0 16px;
+        color: #374151;
+    }
+    .publish-faq h2,
+    .publish-faq h3 {
+        color: #111827;
+    }
+    .publish-faq h2 {
+        font-size: 1.25rem;
+        font-weight: 700;
+        margin-bottom: 16px;
+    }
+    .publish-faq > p {
+        font-size: 0.95rem;
+        line-height: 1.6;
+        margin-bottom: 24px;
+    }
+    .publish-faq-questions {
+        display: grid;
+        gap: 16px;
+    }
+    .publish-faq h3 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin-bottom: 4px;
+    }
+    .publish-faq-questions p {
+        font-size: 0.9rem;
+        line-height: 1.5;
+        margin: 0;
+    }
+    .dark .publish-faq {
+        color: #d1d5db;
+    }
+    .dark .publish-faq h2,
+    .dark .publish-faq h3 {
+        color: #f3f4f6;
+    }
     .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
     #wizardForm select {
