@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Anunțuri Auto Second Hand & Noi - Mașini de Vânzare')
-@section('meta_title', 'Anunțuri Auto - Mașini de Vânzare Second Hand și Noi | iaAuto')
+@section('meta_title', 'Anunțuri auto, mașini de vânzare second hand și noi | iaAuto')
 @section('meta_description', 'Cauți o mașină? Pe iaAuto găsești mașini de vânzare second hand și noi de la proprietari și parcuri auto din România. Adaugă anunțul tău complet gratuit!')
 @section('meta_image', asset('images/social-share.webp'))
 @section('head')
@@ -25,7 +25,7 @@
             </picture>
             <div class="relative z-10 max-w-[20rem] sm:max-w-[26rem] md:max-w-[31rem] lg:max-w-[28rem]">
                 <h1 class="text-[1.75rem] min-[360px]:text-[1.9rem] min-[430px]:text-[2rem] sm:text-[2.35rem] md:text-[2.9rem] lg:text-[2rem] xl:text-[2.35rem] 2xl:text-[2.6rem] font-black text-gray-950 dark:text-white tracking-tight leading-[0.98]">
-                    Găsește mașina potrivită pentru tine
+                    Anunțuri auto Mașini de vânzare
                 </h1>
                 <p class="homepage-hero-subtitle max-w-none whitespace-nowrap text-gray-500 dark:text-gray-400 mt-4 text-[0.82rem] min-[360px]:text-sm min-[430px]:text-[0.95rem] sm:text-base md:text-lg lg:text-base xl:text-lg font-bold leading-snug">
                     <span>Publică GRATUIT —</span>
@@ -278,7 +278,7 @@
     <div class="flex items-center justify-between gap-3 mb-2 pb-1 border-b border-gray-100 dark:border-[#2C2C2C] md:mb-3">
         <div class="flex min-w-0 items-center gap-3">
              <div class="w-1.5 h-8 bg-[#C81424] rounded-full shadow-sm"></div>
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white sm:text-2xl">Anunțuri recente</h2>
+            <h2 class="text-xl font-bold text-gray-900 dark:text-white sm:text-2xl">Anunțuri auto</h2>
         </div>
 
         <a href="{{ url('/anunturi-auto-de-vanzare') }}"
