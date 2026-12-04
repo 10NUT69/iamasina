@@ -22,6 +22,8 @@ Use this file to keep Codex context synchronized between machines. Commit and pu
 
 ## Latest Changes
 
+- 2026-12-04: Added a line break to the homepage H1 so `Anunțuri auto` comes first and `Mașini de vânzare` starts the second line. Verified one H1 with the expected text on each side of the break in the Laravel HTTP 200 response using PHP 8.3 and in-memory SQLite. No asset rebuild is required. Production verification is pending deployment.
+
 - 2026-12-04: Renamed the homepage listings H2 from `Anunțuri recente` to `Anunțuri auto`. Verified the new H2 and the existing SEO title and H1 in the Laravel HTTP 200 response using PHP 8.3 and in-memory SQLite. No asset rebuild or environment change is required. Production verification is pending deployment.
 
 - 2026-12-04: Updated the homepage SEO title and visible H1. The existing Open Graph and Twitter title fallback uses the new SEO title. Verified HTTP 200 on the homepage through Laravel with PHP 8.3 and in-memory SQLite, including the exact title, both social titles and a single H1. No migration, environment change or asset rebuild is required. Production verification is pending deployment.
