@@ -31,7 +31,7 @@ use App\Http\Controllers\Admin\DealerFeedTrialController;
 
 Route::get('/', [ServiceController::class, 'index'])->name('services.index');
 Route::get('/parcuri-auto', [ServiceController::class, 'dealers'])->name('dealers.index');
-Route::get(
+Route::any(
     '/parcuri-auto/buzau/buzau/' . DealerUrlAlias::BEST_AUTO_LEGACY_SLUG,
     [ServiceController::class, 'redirectBestAutoLegacyPortfolio']
 );
