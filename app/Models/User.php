@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -100,10 +101,13 @@ class User extends Authenticatable
 
             if ($user->user_type !== 'dealer' || empty($user->company_name)) {
                 $user->dealer_slug = null;
+                if ($user->dealer_url_locality_id !== null) {
+                    $user->dealer_url_locality_id = null;
+                }
                 return;
             }
 
-            if (!$user->dealer_slug || $user->isDirty('company_name') || $user->isDirty('user_type')) {
+            if (!$user->dealer_slug || (!$user->dealer_url_locality_id && $user->isDirty(['company_name', 'user_type']))) {
                 $user->dealer_slug = static::makeUniqueDealerSlug($user->company_name, $user->id);
             }
         });
@@ -130,6 +134,11 @@ class User extends Authenticatable
     public function dealerLocality()
     {
         return $this->belongsTo(Locality::class, 'locality_id');
+    }
+
+    public function dealerUrlLocality(): BelongsTo
+    {
+        return $this->belongsTo(Locality::class, 'dealer_url_locality_id');
     }
 
     public function setDealerRouteLocation(?Locality $locality): void
@@ -203,11 +212,17 @@ class User extends Authenticatable
             if ($dealer) {
                 return $dealer;
             }
+        }
 
-            $dealerQuery->where(function ($query) use ($dealerSlug) {
-                $query->whereNull('dealer_slug')
-                    ->orWhere('dealer_slug', '');
-            });
+        $alias = DealerUrlAlias::tableExists()
+            ? DealerUrlAlias::query()->where('slug', $dealerSlug)->first()
+            : null;
+        if ($alias) {
+            return $dealerQuery->find($alias->user_id);
+        }
+
+        if (static::hasDealerSlugColumn()) {
+            $dealerQuery->where(fn ($query) => $query->whereNull('dealer_slug')->orWhere('dealer_slug', ''));
         }
 
         return $dealerQuery
@@ -266,6 +281,15 @@ class User extends Authenticatable
     {
         if ($this->user_type !== 'dealer' || empty($this->company_name)) {
             return null;
+        }
+
+        $urlLocality = $this->dealer_url_locality_id ? $this->dealerUrlLocality : null;
+        if ($urlLocality) {
+            return route('dealers.show', [
+                'countySlug' => $urlLocality->county->slug,
+                'citySlug' => $urlLocality->slug,
+                'dealerSlug' => $this->dealer_route_slug,
+            ], false);
         }
 
         $dealerLocality = $this->relationLoaded('dealerLocality')
@@ -335,22 +359,27 @@ class User extends Authenticatable
     private static function makeUniqueDealerSlug(string $companyName, ?int $ignoreId = null): string
     {
         $base = static::makeDealerSlugBase($companyName);
+        if (! static::hasDealerSlugColumn()) {
+            return $base;
+        }
+
+        $hasAliases = DealerUrlAlias::tableExists();
         $slug = $base;
         $counter = 2;
 
-        if (! static::hasDealerSlugColumn()) {
-            return $slug;
-        }
+        while (true) {
+            $owners = static::query()->where('dealer_slug', $slug)
+                ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId));
+            if ($hasAliases) {
+                $owners->orWhereIn('id', DealerUrlAlias::query()->select('user_id')->where('slug', $slug));
+            }
 
-        while (static::query()
-            ->where('dealer_slug', $slug)
-            ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
-            ->exists()) {
-            $slug = $base . '-' . $counter;
-            $counter++;
-        }
+            if ($slug !== DealerUrlAlias::BEST_AUTO_LEGACY_SLUG && !$owners->exists()) {
+                return $slug;
+            }
 
-        return $slug;
+            $slug = $base . '-' . $counter++;
+        }
     }
 
     private static function makeDealerSlugBase(string $companyName): string

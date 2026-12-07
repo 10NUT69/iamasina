@@ -14,6 +14,7 @@
              data-showroom-card data-on-page="{{ $onPage ? '1' : '0' }}"
              data-search="{{ $card['searchText'] }}" x-show="matches($el)" @unless($visibleOnLoad) style="display: none" @endunless>
         <a href="{{ $card['url'] }}" aria-labelledby="dealer-name-{{ $card['id'] }} dealer-stock-{{ $card['id'] }}"
+           @if($card['location'] || $card['streetAddress']) aria-describedby="dealer-location-{{ $card['id'] }}" @endif
            class="group flex flex-1 flex-col overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-sm transition hover:border-zinc-300 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CC2E2E] dark:border-zinc-800 dark:bg-[#1E1E1E] dark:hover:border-zinc-600">
             @if($previewCount)
                 <ul class="dealer-directory-mosaic grid gap-0.5 overflow-hidden bg-zinc-200 dark:bg-zinc-900" data-photos="{{ $previewCount }}" aria-label="Fotografii din stoc">
@@ -41,8 +42,15 @@
                     </div>
                     <div class="min-w-0">
                         <h3 id="dealer-name-{{ $card['id'] }}" class="break-words text-lg font-black leading-tight tracking-tight text-zinc-950 dark:text-white">{{ $card['name'] }}</h3>
-                        @if($card['location'])
-                            <p class="mt-1 break-words text-sm font-medium text-zinc-600 dark:text-zinc-300">{{ $card['location'] }}</p>
+                        @if($card['location'] || $card['streetAddress'])
+                            <div id="dealer-location-{{ $card['id'] }}" class="mt-1 space-y-0.5">
+                                @if($card['location'])
+                                    <p class="break-words text-sm font-medium text-zinc-600 dark:text-zinc-300">{{ $card['location'] }}</p>
+                                @endif
+                                @if($card['streetAddress'])
+                                    <p class="break-words text-xs text-zinc-600 dark:text-zinc-300">{{ $card['streetAddress'] }}</p>
+                                @endif
+                            </div>
                         @endif
                     </div>
                 </div>

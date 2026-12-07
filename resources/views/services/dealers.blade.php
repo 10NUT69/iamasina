@@ -56,8 +56,7 @@
     $dealerNames = $dealerCards->pluck('name', 'id');
     $dealerListItems = $dealers->values()->map(function ($dealer, $index) use ($dealerPlaces, $dealerNames, $firstDealerPosition) {
         $dealerUrl = $dealer->dealer_canonical_url ?: ($dealer->dealer_public_url ?: route('cars.index', ['seller_type' => 'dealer']));
-        $dealerCity = $dealerPlaces[$dealer->id]['city'];
-        $dealerCounty = $dealerPlaces[$dealer->id]['county'];
+        $place = $dealerPlaces[$dealer->id];
         $dealerSchema = [
             '@type' => 'AutoDealer',
             'name' => $dealerNames[$dealer->id],
@@ -68,12 +67,14 @@
             'addressCountry' => 'RO',
         ];
 
-        if ($dealerCity) {
-            $address['addressLocality'] = $dealerCity;
+        if ($place['streetAddress']) {
+            $address['streetAddress'] = $place['streetAddress'];
         }
-
-        if ($dealerCounty) {
-            $address['addressRegion'] = $dealerCounty;
+        if ($place['city']) {
+            $address['addressLocality'] = $place['city'];
+        }
+        if ($place['county']) {
+            $address['addressRegion'] = $place['county'];
         }
 
         if (count($address) > 2) {
@@ -199,10 +200,10 @@
                         <form method="GET" action="{{ route('dealers.index') }}" role="search" x-ref="dealerSearchForm"
                               @submit="beginSubmission($event)"
                               class="flex min-w-0 items-center gap-2.5 rounded-xl border border-zinc-200 bg-[#f6f7fb] px-3.5 focus-within:border-[#CC2E2E] focus-within:ring-2 focus-within:ring-[#CC2E2E]/20 dark:border-zinc-700 dark:bg-zinc-900 w-full">
-                            <label for="dealer-directory-search" class="sr-only">Caută după nume, oraș sau județ</label>
+                            <label for="dealer-directory-search" class="sr-only">Caută după nume, localitate, județ sau adresă</label>
                             <span class="dealer-directory-search-icon relative mr-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-current text-zinc-500 dark:text-zinc-400" aria-hidden="true"></span>
                             <input type="search" id="dealer-directory-search" name="q" value="{{ $search }}" x-model="search"
-                                   placeholder="Parc auto, oraș sau județ" maxlength="120" enterkeyhint="search"
+                                   placeholder="Parc auto sau adresă" maxlength="120" enterkeyhint="search"
                                    @input="editSearch($event)" @compositionstart="composing = true"
                                    @compositionend="composing = false; editSearch($event)"
                                    @keydown.enter="if (!$event.isComposing) { $event.preventDefault(); $el.form.requestSubmit(); }"

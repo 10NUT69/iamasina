@@ -211,8 +211,9 @@ class ServiceController extends Controller
 public function dealers(Request $request, ?string $countySlug = null, ?string $citySlug = null)
 {
     $directory = $this->dealerCardsQuery()
+        ->addSelect('address')
         ->when($this->usersTableHasColumn('is_active'), fn ($query) => $query->where('is_active', true))
-        ->without(['dealerCounty', 'dealerLocality'])
+        ->without(['dealerCounty', 'dealerLocality', 'dealerUrlLocality', 'dealerUrlLocality.county'])
         ->get();
 
     $nationalDealerTotal = $directory->count();
@@ -298,11 +299,14 @@ public function dealers(Request $request, ?string $countySlug = null, ?string $c
         $name = Str::squish($dealer->company_name ?: $dealer->name ?: '') ?: 'Parc auto';
         $dealer->setRelation('dealerCounty', $dealer->dealerCounty ?: $dealer->dealerLocality?->county);
         $place = $dealerPlaces[$dealer->id];
-        $keywords = $this->dealerDirectorySearchText($name . ' ' . $place['label'] . ' ' . $place['citySlug'] . ' ' . $place['countySlug']);
+        $keywords = $this->dealerDirectorySearchText(implode(' ', [
+            $name, $place['streetAddress'], $place['label'], $place['citySlug'], $place['countySlug'],
+        ]));
 
         return [
             'id' => $dealer->id,
             'name' => DealerLocation::withoutPlaceNames($name, $place['city'], $place['county']) ?: 'Parc auto',
+            'streetAddress' => $place['streetAddress'],
             'location' => $place['label'],
             'url' => $dealer->dealer_public_url ?: route('cars.index', ['seller_type' => 'dealer']),
             'logo' => $dealer->dealer_logo_url,
@@ -405,6 +409,8 @@ private function dealerPrimaryPlaces(\Illuminate\Database\Eloquent\Collection $d
         'dealerCounty:id,name,slug',
         "dealerLocality:{$localityColumns}",
         'dealerLocality.county:id,name,slug',
+        'dealerUrlLocality:id,county_id,slug',
+        'dealerUrlLocality.county:id,slug',
     ]);
     $hasWorkLocations = DealerWorkLocation::tableExists();
     if ($hasWorkLocations) {
@@ -451,6 +457,7 @@ private function dealerPrimaryPlaces(\Illuminate\Database\Eloquent\Collection $d
             'city' => $cityName,
             'countySlug' => $county?->slug ?: ($legacyCountySlug ?: null),
             'citySlug' => $locality?->slug ?: (Str::slug($legacyCity) ?: null),
+            'streetAddress' => DealerLocation::streetAddress($dealer->address, $cityName, $countyName),
             'label' => DealerLocation::label($cityName, $countyName),
         ]];
     });
@@ -514,6 +521,17 @@ private function dealerDirectoryStockFacts(Builder $stockQuery, Collection $deal
         'topBrands' => $topBrands,
         'minimumPrice' => $minimumPrice !== null ? (float) $minimumPrice : null,
     ];
+}
+
+public function redirectBestAutoLegacyPortfolio()
+{
+    $dealer = User::findDealerByRouteSlug('best-auto-rulate');
+
+    return redirect()->to($dealer?->dealer_canonical_url ?: route('dealers.show', [
+        'countySlug' => 'buzau',
+        'citySlug' => 'buzau',
+        'dealerSlug' => 'best-auto-rulate',
+    ]), 301);
 }
 
 public function showDealerPortfolio(Request $request, string $countySlug, string $citySlug, string $dealerSlug)
@@ -1276,6 +1294,8 @@ public function indexAutoPath(
             ->with([
                 'dealerCounty:id,slug',
                 'dealerLocality:id,county_id,slug',
+                'dealerUrlLocality:id,county_id,slug',
+                'dealerUrlLocality.county:id,slug',
             ])
             ->whereHas('services', fn ($servicesQuery) => $servicesQuery->where('status', 'active'))
             ->withCount([
@@ -1314,7 +1334,7 @@ public function indexAutoPath(
             'created_at',
         ];
 
-        foreach (['dealer_slug', 'dealer_logo', 'dealer_tier'] as $column) {
+        foreach (['dealer_slug', 'dealer_logo', 'dealer_tier', 'dealer_url_locality_id'] as $column) {
             if ($this->usersTableHasColumn($column)) {
                 $columns[] = $column;
             }

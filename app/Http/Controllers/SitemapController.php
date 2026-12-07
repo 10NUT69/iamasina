@@ -6,11 +6,13 @@ use App\Models\CarBrand;
 use App\Models\CarModel;
 use App\Models\Service;
 use App\Models\User;
+use App\Support\SitemapCache;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class SitemapController extends Controller
@@ -19,8 +21,8 @@ class SitemapController extends Controller
     {
         $latestUpdate = $this->latestRelevantUpdate();
 
-        $todayKey = 'sitemap.xml:v7:' . now()->toDateString();
-        $yesterdayKey = 'sitemap.xml:v7:' . now()->subDay()->toDateString();
+        $todayKey = SitemapCache::key(now()->toDateString());
+        $yesterdayKey = SitemapCache::key(now()->subDay()->toDateString());
 
         if (Cache::has($todayKey)) {
             return response(Cache::get($todayKey), 200)->header('Content-Type', 'text/xml');
@@ -60,6 +62,11 @@ class SitemapController extends Controller
             }
         }
 
+        $userColumns = 'id,user_type,company_name,dealer_slug,county,county_id,city,locality_id,updated_at,created_at';
+        if (Schema::hasColumn('users', 'dealer_url_locality_id')) {
+            $userColumns .= ',dealer_url_locality_id';
+        }
+
         $this->activeServicesQuery()
             ->select([
                 'id',
@@ -80,9 +87,11 @@ class SitemapController extends Controller
                 'county:id,slug',
                 'locality:id,county_id,slug',
                 'locality.county:id,slug',
-                'user:id,user_type,company_name,dealer_slug,county,county_id,city,locality_id,updated_at,created_at',
+                "user:{$userColumns}",
                 'user.dealerCounty:id,slug',
                 'user.dealerLocality:id,county_id,slug',
+                'user.dealerUrlLocality:id,county_id,slug',
+                'user.dealerUrlLocality.county:id,slug',
                 'generation:id,car_model_id',
                 'generation.model:id,car_brand_id,name,slug',
                 'generation.model.brand:id,name,slug',
@@ -164,8 +173,9 @@ class SitemapController extends Controller
             );
         }
 
-        if ($service->user?->dealer_canonical_url) {
-            $this->upsertUrl($urls, $service->user->dealer_canonical_url, $lastmod, 'daily', '0.65');
+        if ($dealerUrl = $service->user?->dealer_canonical_url) {
+            $dealerLastmod = $this->mostRecentTimestamp($lastmod, $service->user->updated_at);
+            $this->upsertUrl($urls, $dealerUrl, $dealerLastmod, 'daily', '0.65');
         }
     }
 

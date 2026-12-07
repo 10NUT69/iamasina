@@ -18,10 +18,12 @@
     <label for="{{ $fieldId }}County" class="{{ $dealerLocationLabelClass }}">Județ</label>
     <select id="{{ $fieldId }}County" class="{{ $dealerLocationControlClass }}"
             @isset($countyField) name="{{ $countyField }}" @endisset
+            @required($requireLocation ?? false)
             data-localities-url="{{ route('api.localities.by.county', ['countyId' => '__county__'], false) }}">
         <option value="">Alege județul</option>
         @foreach($dealerCounties as $county)
-            <option value="{{ $county->id }}" @selected((string) $selectedCountyId === (string) $county->id)>{{ $county->name }}</option>
+            <option value="{{ $county->id }}" @if($requireLocation ?? false) data-slug="{{ $county->slug }}" @endif
+                    @selected((string) $selectedCountyId === (string) $county->id)>{{ $county->name }}</option>
         @endforeach
     </select>
     @isset($countyField)
@@ -32,10 +34,11 @@
     <label for="{{ $fieldId }}Locality" class="{{ $dealerLocationLabelClass }}">Municipiu / localitate</label>
     <select id="{{ $fieldId }}Locality" class="{{ $dealerLocationControlClass }}"
             @isset($localityField) name="{{ $localityField }}" @endisset
+            @required($requireLocation ?? false)
             aria-describedby="{{ $fieldId }}LocalityStatus" @disabled(!$selectedCountyId)>
         <option value="">{{ $selectedCountyId ? 'Alege localitatea' : 'Alege mai întâi județul' }}</option>
         @foreach($locationOptions as $locality)
-            <option value="{{ $locality->id }}" @selected((string) $selectedLocalityId === (string) $locality->id)>{{ $locality->name }}</option>
+            <option value="{{ $locality->id }}" data-slug="{{ $locality->slug }}" @selected((string) $selectedLocalityId === (string) $locality->id)>{{ $locality->name }}</option>
         @endforeach
     </select>
     <p id="{{ $fieldId }}LocalityStatus" role="status" class="mt-1 text-xs text-gray-600 dark:text-gray-300"></p>

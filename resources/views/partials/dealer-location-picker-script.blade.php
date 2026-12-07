@@ -29,7 +29,11 @@ function initializeDealerLocalityPicker(prefix) {
             if (request.signal.aborted) return;
 
             locality.replaceChildren(new Option("Alege localitatea", ""));
-            for (const choice of choices) locality.add(new Option(choice.name, choice.id));
+            for (const choice of choices) {
+                const option = new Option(choice.name, choice.id);
+                option.dataset.slug = choice.slug;
+                locality.add(option);
+            }
             locality.disabled = choices.length === 0;
             status.textContent = choices.length ? "" : "Județul selectat nu are localități disponibile.";
         } catch {

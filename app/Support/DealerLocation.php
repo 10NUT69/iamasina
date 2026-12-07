@@ -66,13 +66,21 @@ final class DealerLocation
         return implode(', ', array_filter([$locality, $county]));
     }
 
-    public static function addressLabel(?string $address, ?string $locality, ?string $county): string
+    public static function streetAddress(?string $address, ?string $locality, ?string $county): string
     {
         $parts = explode(',', (string) $address);
         while ($parts && (self::sameName(end($parts), $locality) || self::sameName(end($parts), $county))) {
             array_pop($parts);
         }
 
-        return implode(', ', array_filter([trim(implode(',', $parts)), self::label($locality, $county)]));
+        return trim(implode(',', $parts));
+    }
+
+    public static function addressLabel(?string $address, ?string $locality, ?string $county): string
+    {
+        return implode(', ', array_filter([
+            self::streetAddress($address, $locality, $county),
+            self::label($locality, $county),
+        ]));
     }
 }

@@ -260,6 +260,13 @@
 
                                 <td class="p-4 text-right">
     <div class="flex items-center justify-end gap-2">
+        @if($user->user_type === 'dealer' && $user->company_name)
+            <a href="{{ route('admin.users.dealer-url.edit', $user) }}"
+               class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-200 p-2 text-xs font-medium text-blue-600 shadow-sm transition hover:bg-blue-50"
+               title="Schimbă linkul public">
+                <i class="fas fa-link" aria-hidden="true"></i> Link public
+            </a>
+        @endif
         @if($user->id !== auth()->id())
             @if($user->is_active)
                 <button type="button"

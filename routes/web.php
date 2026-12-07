@@ -11,6 +11,7 @@ use App\Http\Controllers\MessageController;
 use App\Http\Controllers\CarController;
 use App\Http\Controllers\ContractAutoController;
 use App\Http\Controllers\SitemapController;
+use App\Models\DealerUrlAlias;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\AdminServiceController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Admin\AdminDeactivationFeedbackController;
 use App\Http\Controllers\Admin\AdminCategoryController;
 use App\Http\Controllers\Admin\AdminBackupController;
 use App\Http\Controllers\Admin\AdminAutoCatalogController;
+use App\Http\Controllers\Admin\DealerPublicUrlController;
 use App\Http\Controllers\Admin\DealerFeedSourceController;
 use App\Http\Controllers\Admin\DealerFeedTrialController;
 
@@ -29,9 +31,9 @@ use App\Http\Controllers\Admin\DealerFeedTrialController;
 
 Route::get('/', [ServiceController::class, 'index'])->name('services.index');
 Route::get('/parcuri-auto', [ServiceController::class, 'dealers'])->name('dealers.index');
-Route::permanentRedirect(
-    '/parcuri-auto/buzau/buzau/best-auto-buzau',
-    '/parcuri-auto/buzau/buzau/best-auto-rulate'
+Route::get(
+    '/parcuri-auto/buzau/buzau/' . DealerUrlAlias::BEST_AUTO_LEGACY_SLUG,
+    [ServiceController::class, 'redirectBestAutoLegacyPortfolio']
 );
 Route::get(
     '/parcuri-auto/{countySlug}/{citySlug}/{dealerSlug}',
@@ -228,6 +230,8 @@ Route::middleware(['auth', 'admin.access'])
         Route::post('/users/export-emails/without-services', [AdminUserController::class, 'exportEmailsWithoutServices'])->name('users.export-emails.without-services');
         Route::post('/users', [AdminUserController::class, 'bulkAction'])->name('users.bulk');
         Route::patch('/users/{user}/dealer-tier', [AdminUserController::class, 'updateDealerTier'])->name('users.dealer-tier');
+        Route::get('/users/{user}/dealer-url', [DealerPublicUrlController::class, 'edit'])->whereNumber('user')->name('users.dealer-url.edit');
+        Route::patch('/users/{user}/dealer-url', [DealerPublicUrlController::class, 'update'])->whereNumber('user')->name('users.dealer-url.update');
         Route::post('/users/{id}/toggle', [AdminUserController::class, 'toggle'])->name('users.toggle');
         Route::delete('/users/{id}', [AdminUserController::class, 'destroy'])->name('users.destroy');
 
