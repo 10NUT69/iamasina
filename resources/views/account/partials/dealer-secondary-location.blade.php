@@ -20,8 +20,8 @@
                 <input id="editSecondaryDealerAddress" type="text" value="{{ $secondaryLocation?->address }}"
                        aria-describedby="secondaryDealerLocationError" maxlength="255" placeholder="Stradă, număr" class="{{ $dealerLocationControlClass }}">
             </div>
-            @include('account.partials.dealer-location-selects', [
-                'locationKind' => 'Secondary',
+            @include('partials.dealer-location-selects', [
+                'fieldId' => 'editSecondaryDealer',
                 'selectedCountyId' => $secondaryLocality?->county_id,
                 'selectedLocality' => $secondaryLocality,
                 'legacyCity' => null,

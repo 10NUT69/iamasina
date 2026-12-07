@@ -983,48 +983,29 @@
 
             @php
                 $dealerWorkLocationsAvailable = \App\Models\DealerWorkLocation::tableExists();
-                if ($dealerWorkLocationsAvailable) {
-                    $dealerCounties = \App\Models\County::query()->orderBy('name')->get(['id', 'name', 'slug']);
-                    $dealerLocationLabelClass = 'block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider';
-                    $dealerLocationControlClass = 'w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-900 outline-none transition focus:border-[#C81424] focus:ring-2 focus:ring-[#C81424]/20 disabled:opacity-60 dark:border-[#404040] dark:bg-[#2C2C2C] dark:text-white';
-                    $primaryLocality = $accountUser->user_type === 'dealer' ? $accountUser->primaryDealerLocation?->locality : null;
-                    $legacyCounty = trim((string) $accountUser->county);
-                    $legacyCity = trim((string) $accountUser->city);
-                    $primaryCountyId = $primaryLocality?->county_id ?? ($legacyCounty !== ''
-                        ? $dealerCounties->firstWhere('slug', \Illuminate\Support\Str::slug($legacyCounty))?->id
-                        : ($accountUser->county_id ?: $accountUser->dealerLocality?->county_id));
-                    if (!$primaryLocality && $legacyCity === '' && (string) $accountUser->dealerLocality?->county_id === (string) $primaryCountyId) {
-                        $primaryLocality = $accountUser->dealerLocality;
-                    }
+                $dealerCounties = \App\Models\County::query()->orderBy('name')->get(['id', 'name', 'slug']);
+                $dealerLocationLabelClass = 'block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider';
+                $dealerLocationControlClass = 'w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-900 outline-none transition focus:border-[#C81424] focus:ring-2 focus:ring-[#C81424]/20 disabled:opacity-60 dark:border-[#404040] dark:bg-[#2C2C2C] dark:text-white';
+                $primaryLocality = $dealerWorkLocationsAvailable && $accountUser->user_type === 'dealer'
+                    ? $accountUser->primaryDealerLocation?->locality : null;
+                $legacyCounty = trim((string) $accountUser->county);
+                $legacyCity = \App\Support\DealerLocation::localityName($accountUser->city, $legacyCounty);
+                $legacyCountySlug = \Illuminate\Support\Str::replaceStart('judetul-', '', \Illuminate\Support\Str::slug($legacyCounty));
+                $primaryCountyId = $primaryLocality?->county_id
+                    ?? $dealerCounties->firstWhere('slug', $legacyCountySlug)?->id
+                    ?? $accountUser->county_id
+                    ?? $accountUser->dealerLocality?->county_id;
+                if (!$primaryLocality && $legacyCity === '' && (string) $accountUser->dealerLocality?->county_id === (string) $primaryCountyId) {
+                    $primaryLocality = $accountUser->dealerLocality;
                 }
             @endphp
-            @if($dealerWorkLocationsAvailable)
-                @include('account.partials.dealer-location-selects', [
-                    'locationKind' => 'Primary',
-                    'selectedCountyId' => $primaryCountyId,
-                    'selectedLocality' => $primaryLocality,
-                    'legacyCity' => $legacyCity,
-                    'legacyLocation' => \App\Support\DealerLocation::label($legacyCity, $legacyCounty),
-                ])
-            @else
-            <div>
-                <label class="block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Județ</label>
-                <input id="editCounty" type="text" value="{{ auth()->user()->county }}" @readonly($accountUser->user_type === 'dealer')
-                    class="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-[#404040]
-                           bg-white dark:bg-[#2C2C2C] text-gray-900 dark:text-white text-sm font-medium
-                           focus:ring-2 focus:ring-[#C81424]/20 focus:border-[#C81424] outline-none transition shadow-sm"
-                    placeholder="Ex: Cluj">
-            </div>
-
-            <div>
-                <label class="block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Oraș</label>
-                <input id="editCity" type="text" value="{{ auth()->user()->city }}" @readonly($accountUser->user_type === 'dealer')
-                    class="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-[#404040]
-                           bg-white dark:bg-[#2C2C2C] text-gray-900 dark:text-white text-sm font-medium
-                           focus:ring-2 focus:ring-[#C81424]/20 focus:border-[#C81424] outline-none transition shadow-sm"
-                    placeholder="Ex: Cluj-Napoca">
-            </div>
-            @endif
+            @include('partials.dealer-location-selects', [
+                'fieldId' => 'editPrimaryDealer',
+                'selectedCountyId' => $primaryCountyId,
+                'selectedLocality' => $primaryLocality,
+                'legacyCity' => $legacyCity,
+                'legacyLocation' => \App\Support\DealerLocation::label($legacyCity, $legacyCounty),
+            ])
 
             <div class="md:col-span-2">
                 <label class="block mb-2 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Adresă</label>
@@ -1178,6 +1159,7 @@
 </div>
 
 
+@include('partials.dealer-location-picker-script')
 <script>
 let currentShareUrl = '';
 let currentShareTitle = '';
@@ -1982,65 +1964,8 @@ function confirmDealerDowngrade() {
     return window.confirm(dealerDowngradeWarning);
 }
 
-const primaryDealerLocationPicker = initializeDealerLocalityPicker("Primary");
+const primaryDealerLocationPicker = initializeDealerLocalityPicker("editPrimaryDealer");
 const secondaryDealerLocationEditor = initializeSecondaryDealerLocationEditor();
-
-function initializeDealerLocalityPicker(kind) {
-    const prefix = "edit" + kind + "Dealer";
-    const county = document.getElementById(prefix + "County");
-    if (!county) return null;
-
-    const locality = document.getElementById(prefix + "Locality");
-    const status = document.getElementById(prefix + "LocalityStatus");
-    const retry = document.getElementById(prefix + "LocalityRetry");
-    const value = () => ({ county_id: county.value || null, locality_id: locality.value || null });
-    let initial = value();
-    let pending;
-
-    async function loadLocalities() {
-        pending?.abort();
-        retry.hidden = true;
-        status.textContent = "";
-        locality.replaceChildren(new Option("Alege mai întâi județul", ""));
-        locality.disabled = true;
-        if (!county.value) return;
-
-        const request = new AbortController();
-        pending = request;
-        status.textContent = "Se încarcă localitățile…";
-        try {
-            const url = county.dataset.localitiesUrl.replace("__county__", encodeURIComponent(county.value));
-            const response = await fetch(url, { headers: { "Accept": "application/json" }, signal: request.signal });
-            if (!response.ok) throw new Error();
-            const choices = await response.json();
-            if (request.signal.aborted) return;
-
-            locality.replaceChildren(new Option("Alege localitatea", ""));
-            for (const choice of choices) locality.add(new Option(choice.name, choice.id));
-            locality.disabled = choices.length === 0;
-            status.textContent = choices.length ? "" : "Județul selectat nu are localități disponibile.";
-        } catch {
-            if (request.signal.aborted) return;
-            status.textContent = "Localitățile nu au putut fi încărcate.";
-            retry.hidden = false;
-        }
-    }
-
-    county.addEventListener("change", loadLocalities);
-    retry.addEventListener("click", loadLocalities);
-
-    return {
-        value,
-        changed() {
-            return county.value !== (initial.county_id || "") || locality.value !== (initial.locality_id || "");
-        },
-        reset() {
-            county.value = "";
-            loadLocalities();
-            initial = value();
-        },
-    };
-}
 
 function initializeSecondaryDealerLocationEditor() {
     const editor = document.getElementById("secondaryDealerLocationEditor");
@@ -2049,7 +1974,7 @@ function initializeSecondaryDealerLocationEditor() {
     const fields = document.getElementById("secondaryDealerLocationFields");
     const addButton = document.getElementById("addSecondaryDealerLocation");
     const removeButton = document.getElementById("removeSecondaryDealerLocation");
-    const picker = initializeDealerLocalityPicker("Secondary");
+    const picker = initializeDealerLocalityPicker("editSecondaryDealer");
     const validationStatus = document.getElementById("secondaryDealerLocationError");
     const inputs = {
         address: document.getElementById("editSecondaryDealerAddress"),
@@ -2127,16 +2052,13 @@ function buildProfilePayload({ includePassword = true, includeSecondaryLocation 
         phone:        document.getElementById("editDealerPhone")?.value || null,
         phone_2:      document.getElementById("editDealerPhone2")?.value || null,
         phone_3:      document.getElementById("editDealerPhone3")?.value || null,
-        county:       document.getElementById("editCounty")?.value || null,
-        city:         document.getElementById("editCity")?.value || null,
         address:      document.getElementById("editAddress")?.value || null,
         dealer_description: document.getElementById("editDealerDescription")?.value || null,
     };
 
     if (userType === "dealer" && primaryDealerLocationPicker) {
-        const primaryLocation = primaryDealerLocationPicker.value();
-        if (currentAccountUserType !== "dealer" || (includeSecondaryLocation && (primaryLocation.locality_id || primaryDealerLocationPicker.changed()))) {
-            payload.primary_location = primaryLocation;
+        if (currentAccountUserType !== "dealer" || (includeSecondaryLocation && primaryDealerLocationPicker.changed())) {
+            payload.primary_location = primaryDealerLocationPicker.value();
         }
     }
 
@@ -2147,8 +2069,6 @@ function buildProfilePayload({ includePassword = true, includeSecondaryLocation 
         payload.phone = null;
         payload.phone_2 = null;
         payload.phone_3 = null;
-        payload.county = null;
-        payload.city = null;
         payload.address = null;
         payload.dealer_description = null;
     } else if (includeSecondaryLocation && secondaryDealerLocationEditor) {
@@ -2193,14 +2113,6 @@ function profileValidationMessage(data = {}) {
     const primaryLocationError = Object.entries(errors)
         .find(([field]) => field === "primary_location" || field.startsWith("primary_location."))?.[1]?.[0];
     if (primaryLocationError) return primaryLocationError;
-
-    if (errors.county) {
-        return "Completeaza judetul parcului auto.";
-    }
-
-    if (errors.city) {
-        return "Completeaza orasul parcului auto.";
-    }
 
     if (errors.address) {
         return "Completeaza adresa parcului auto.";
@@ -2280,8 +2192,13 @@ async function submitProfileUpdate({ silent = false, includePassword = true } = 
         if (userType !== "dealer") {
             primaryDealerLocationPicker?.reset();
             secondaryDealerLocationEditor?.reset();
-        } else if (Object.hasOwn(payload, "secondary_location")) {
-            secondaryDealerLocationEditor?.markSaved(payload.secondary_location);
+        } else {
+            if (payload.primary_location) {
+                primaryDealerLocationPicker?.markSaved(payload.primary_location);
+            }
+            if (Object.hasOwn(payload, "secondary_location")) {
+                secondaryDealerLocationEditor?.markSaved(payload.secondary_location);
+            }
         }
 
         if (includePassword) {

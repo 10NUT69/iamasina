@@ -58,7 +58,7 @@
 </div>
 
 {{-- Câmpuri parc auto (se afișează doar când e selectat "dealer") --}}
-<div id="dealerFields" class="space-y-4 hidden">
+<fieldset id="dealerFields" @class(['space-y-4', 'hidden' => old('user_type') !== 'dealer']) @disabled(old('user_type') !== 'dealer')>
     <div>
         <label for="company_name" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
             Nume parc auto / firmă
@@ -96,25 +96,14 @@
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-            <label for="county" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Județ</label>
-            <input id="county" name="county" type="text"
-                   class="appearance-none block w-full pr-3 py-3 border border-gray-300 dark:border-[#404040] rounded-xl
-                          placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C81424] focus:border-transparent
-                          bg-gray-50 dark:bg-[#2C2C2C] text-gray-900 dark:text-white sm:text-sm transition shadow-sm"
-                   value="{{ old('county') }}" placeholder="Ex: Cluj">
-            <x-input-error :messages="$errors->get('county')" class="mt-1 text-xs text-red-500" />
-        </div>
-
-        <div>
-            <label for="city" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Oraș</label>
-            <input id="city" name="city" type="text"
-                   class="appearance-none block w-full pr-3 py-3 border border-gray-300 dark:border-[#404040] rounded-xl
-                          placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C81424] focus:border-transparent
-                          bg-gray-50 dark:bg-[#2C2C2C] text-gray-900 dark:text-white sm:text-sm transition shadow-sm"
-                   value="{{ old('city') }}" placeholder="Ex: Cluj-Napoca">
-            <x-input-error :messages="$errors->get('city')" class="mt-1 text-xs text-red-500" />
-        </div>
+        @include('partials.dealer-location-selects', [
+            'fieldId' => 'registerDealer',
+            'countyField' => 'county_id',
+            'localityField' => 'locality_id',
+            'selectedCountyId' => $dealerCounties->firstWhere('id', filter_var(old('county_id'), FILTER_VALIDATE_INT))?->id,
+            'dealerLocationLabelClass' => 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1',
+            'dealerLocationControlClass' => 'w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-900 outline-none transition focus:border-[#C81424] focus:ring-2 focus:ring-[#C81424]/20 disabled:opacity-60 dark:border-[#404040] dark:bg-[#2C2C2C] dark:text-white',
+        ])
     </div>
 
     <div>
@@ -126,7 +115,7 @@
                value="{{ old('address') }}" placeholder="Stradă, număr">
         <x-input-error :messages="$errors->get('address')" class="mt-1 text-xs text-red-500" />
     </div>
-</div>
+</fieldset>
 
                 <div>
                     <label for="regName" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -227,16 +216,19 @@
 </div>
 
 {{-- SCRIPTS: Verificare Live --}}
+@include('partials.dealer-location-picker-script')
 <script>
 document.addEventListener('DOMContentLoaded', () => {
 
     // TOGGLE dealer fields
     const dealerFields = document.getElementById('dealerFields');
     const userTypeRadios = document.querySelectorAll('input[name="user_type"]');
+    initializeDealerLocalityPicker('registerDealer');
 
     function refreshDealerFields() {
         const selected = document.querySelector('input[name="user_type"]:checked')?.value || 'individual';
-        dealerFields.classList.toggle('hidden', selected !== 'dealer');
+        dealerFields.disabled = selected !== 'dealer';
+        dealerFields.classList.toggle('hidden', dealerFields.disabled);
     }
 
     userTypeRadios.forEach(r => r.addEventListener('change', refreshDealerFields));

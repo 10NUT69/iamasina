@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\County;
+use App\Models\Locality;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -17,7 +20,9 @@ class RegisteredUserController extends Controller
 {
     public function create(): View
     {
-        return view('auth.register');
+        return view('auth.register', [
+            'dealerCounties' => County::query()->orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function checkCompanyName(Request $request)
@@ -42,42 +47,50 @@ class RegisteredUserController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'user_type' => ['required', 'in:individual,dealer'],
 
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
 
-            // pentru parc auto
-            'company_name' => ['nullable', 'string', 'max:255', 'required_if:user_type,dealer', Rule::unique('users', 'company_name')],
-            'cui' => ['nullable', 'string', 'max:32'],
-            'phone' => ['nullable', 'string', 'max:32', 'required_if:user_type,dealer'],
-            'county' => ['nullable', 'string', 'max:255'],
-            'city' => ['nullable', 'string', 'max:255'],
-            'address' => ['nullable', 'string', 'max:255'],
+            'company_name' => ['exclude_unless:user_type,dealer', 'required', 'string', 'max:255', Rule::unique('users', 'company_name')],
+            'cui' => ['exclude_unless:user_type,dealer', 'nullable', 'string', 'max:32'],
+            'phone' => ['exclude_unless:user_type,dealer', 'required', 'string', 'max:32'],
+            'county_id' => ['exclude_unless:user_type,dealer', 'bail', 'required_with:locality_id', 'nullable', 'integer', 'exists:counties,id'],
+            'locality_id' => [
+                'exclude_unless:user_type,dealer',
+                'bail',
+                'required_with:county_id',
+                'nullable',
+                'integer',
+                Rule::exists('localities', 'id')
+                    ->where('county_id', $request->integer('county_id'))
+                    ->whereIn('type', Locality::CITY_TYPES),
+            ],
+            'address' => ['exclude_unless:user_type,dealer', 'nullable', 'string', 'max:255'],
         ], [
-            'company_name.required_if' => 'Completează numele parcului auto.',
+            'company_name.required' => 'Completează numele parcului auto.',
             'company_name.unique' => 'Numele parcului auto este deja folosit.',
             'company_name.max' => 'Numele parcului auto poate avea maximum 255 de caractere.',
-            'phone.required_if' => 'Completează numărul de telefon al parcului auto.',
+            'phone.required' => 'Completează numărul de telefon al parcului auto.',
+            'county_id.required_with' => 'Alege județul parcului auto.',
+            'county_id.integer' => 'Alege un județ din listă.',
+            'county_id.exists' => 'Alege un județ din listă.',
+            'locality_id.required_with' => 'Alege localitatea parcului auto.',
+            'locality_id.integer' => 'Alege o localitate din județul selectat.',
+            'locality_id.exists' => 'Alege o localitate din județul selectat.',
         ]);
 
-        $user = User::create([
-            'user_type' => $request->user_type,
+        $validated['password'] = Hash::make($validated['password']);
+        $user = new User(Arr::except($validated, ['county_id', 'locality_id']));
 
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
+        if (isset($validated['locality_id'])) {
+            $locality = Locality::query()->with('county')->findOrFail($validated['locality_id']);
+            $user->setDealerRouteLocation($locality);
+        }
 
-            // dealer fields (vor fi null la persoane fizice)
-            'company_name' => $request->user_type === 'dealer' ? $request->company_name : null,
-            'cui' => $request->user_type === 'dealer' ? $request->cui : null,
-            'phone' => $request->user_type === 'dealer' ? $request->phone : null,
-            'county' => $request->user_type === 'dealer' ? $request->county : null,
-            'city' => $request->user_type === 'dealer' ? $request->city : null,
-            'address' => $request->user_type === 'dealer' ? $request->address : null,
-        ]);
+        $user->save();
 
         event(new Registered($user));
         Auth::login($user);

@@ -7,6 +7,7 @@ use App\Models\Locality;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
@@ -52,6 +53,7 @@ class ProfileController extends Controller
         $dealerLogoToDelete = null;
         $dealerGalleryToDelete = [];
         $hasPublicDealerProfile = $user->user_type === 'dealer' && !empty($user->company_name);
+        $dealerContactRequirement = $hasPublicDealerProfile ? 'nullable' : 'required';
         $userColumns = $this->userColumnAvailability([
             'phone_2',
             'phone_3',
@@ -74,12 +76,13 @@ class ProfileController extends Controller
         if ($request->user_type === 'dealer') {
             $rules = array_merge($rules, [
                 'company_name' => 'required|string|max:150|unique:users,company_name,' . $user->id,
-                'cui'          => 'required|string|max:20',
+                'cui'          => [$dealerContactRequirement, 'string', 'max:32'],
                 'phone'        => 'required|string|max:30',
-                'county'       => [$hasPublicDealerProfile || $request->has('primary_location') ? 'nullable' : 'required', 'string', 'max:100'],
-                'city'         => [$hasPublicDealerProfile || $request->has('primary_location') ? 'nullable' : 'required', 'string', 'max:100'],
-                'address'      => 'required|string|max:255',
-                'primary_location' => 'sometimes|required|array:county_id,locality_id',
+                'address'      => [$dealerContactRequirement, 'string', 'max:255'],
+                'primary_location' => [
+                    Rule::requiredIf(!$hasPublicDealerProfile || $request->has('primary_location')),
+                    'array:county_id,locality_id',
+                ],
                 'primary_location.county_id' => 'bail|required_with:primary_location|integer|exists:counties,id',
                 'primary_location.locality_id' => [
                     'bail',
@@ -117,7 +120,9 @@ class ProfileController extends Controller
         }
 
         $validated = $request->validate($rules, [
+            'primary_location.required' => 'Alege județul și localitatea parcului auto.',
             'primary_location.county_id.required_with' => 'Alege județul punctului de lucru principal.',
+            'primary_location.county_id.exists' => 'Alege un județ din listă.',
             'primary_location.locality_id.required_with' => 'Alege localitatea punctului de lucru principal.',
             'primary_location.locality_id.exists' => 'Alege o localitate din județul selectat.',
             'secondary_location.required_array_keys' => 'Completează adresa, județul, localitatea și telefonul punctului de lucru.',
@@ -135,7 +140,7 @@ class ProfileController extends Controller
         $changesSecondaryLocation = $savingDealer && array_key_exists('secondary_location', $validated);
         $workLocationsTableExists = ($isDealerDowngrade || $savingDealer) && DealerWorkLocation::tableExists();
 
-        if ($primarySelection && !$workLocationsTableExists) {
+        if ($primarySelection && $hasPublicDealerProfile && !$workLocationsTableExists) {
             throw ValidationException::withMessages([
                 'primary_location' => 'Locația principală va putea fi selectată după actualizarea bazei de date.',
             ]);
@@ -153,23 +158,12 @@ class ProfileController extends Controller
 
         // date firmă
         if ($savingDealer) {
-            $user->company_name = $validated['company_name'];
-            $user->cui          = $validated['cui'];
-            $user->phone        = $validated['phone'];
-            $user->address      = $validated['address'];
+            $user->fill(Arr::only($validated, ['company_name', 'cui', 'phone', 'address']));
 
             // Existing public profiles keep their original route location.
-            if (!$hasPublicDealerProfile) {
-                if ($primarySelection) {
-                    $newLocality = Locality::query()->with('county')->findOrFail($primarySelection['locality_id']);
-                    $user->county_id = $newLocality->county_id;
-                    $user->locality_id = $newLocality->id;
-                    $user->county = $newLocality->county->name;
-                    $user->city = $newLocality->name;
-                } else {
-                    $user->county = $validated['county'];
-                    $user->city = $validated['city'];
-                }
+            if (!$hasPublicDealerProfile && $primarySelection) {
+                $locality = Locality::query()->with('county')->findOrFail($primarySelection['locality_id']);
+                $user->setDealerRouteLocation($locality);
             }
 
             if ($userColumns['phone_2']) {
@@ -186,7 +180,10 @@ class ProfileController extends Controller
         } else {
             // curățăm datele dacă revine la persoană fizică
             $user->company_name = null;
-            $user->cui = $user->phone = $user->county = $user->city = $user->address = null;
+            $user->cui = $user->phone = $user->address = null;
+            if ($isDealerDowngrade) {
+                $user->setDealerRouteLocation(null);
+            }
 
             if ($userColumns['phone_2']) {
                 $user->phone_2 = null;
@@ -227,11 +224,11 @@ class ProfileController extends Controller
                 $user->dealerWorkLocations()->upsert([
                     'position' => DealerWorkLocation::PRIMARY_POSITION,
                     'locality_id' => $primarySelection['locality_id'],
-                    'address' => $user->address,
+                    'address' => (string) $user->address,
                     'phone' => $user->phone,
                 ], ['user_id', 'position'], ['locality_id', 'address', 'phone']);
             } elseif ($user->wasChanged(['address', 'phone'])) {
-                $user->primaryDealerLocation()->update(['address' => $user->address, 'phone' => $user->phone]);
+                $user->primaryDealerLocation()->update(['address' => (string) $user->address, 'phone' => $user->phone]);
             }
         }
 

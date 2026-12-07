@@ -132,6 +132,17 @@ class User extends Authenticatable
         return $this->belongsTo(Locality::class, 'locality_id');
     }
 
+    public function setDealerRouteLocation(?Locality $locality): void
+    {
+        $this->county = $locality?->county?->name;
+        $this->city = $locality?->name;
+
+        if ($this->getConnection()->getSchemaBuilder()->hasColumns($this->getTable(), ['county_id', 'locality_id'])) {
+            $this->county_id = $locality?->county_id;
+            $this->locality_id = $locality?->id;
+        }
+    }
+
     public function dealerWorkLocations(): HasMany
     {
         return $this->hasMany(DealerWorkLocation::class);
