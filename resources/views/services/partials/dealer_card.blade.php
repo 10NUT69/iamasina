@@ -5,20 +5,7 @@
         return $value === '' ? null : trim(preg_replace('/\s+/', ' ', $value));
     };
 
-    $formatDealerLocationPart = static function ($value) use ($cleanDealerCardValue) {
-        $value = $cleanDealerCardValue($value);
-
-        if ($value === null) {
-            return null;
-        }
-
-        return mb_convert_case(mb_strtolower($value, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
-    };
-
     $dealerName = $cleanDealerCardValue($dealer->company_name ?: $dealer->name) ?: 'Parc auto';
-    $dealerCity = $formatDealerLocationPart($dealer->city);
-    $dealerCounty = $formatDealerLocationPart($dealer->county);
-    $dealerLocation = \App\Support\DealerLocation::label($dealerCity, $dealerCounty) ?: 'România';
     $dealerLogoUrl = $dealer->dealer_logo_url ?? null;
     $dealerUrl = $dealer->dealer_public_url ?: route('cars.index', ['seller_type' => 'dealer']);
     $initials = collect(preg_split('/\s+/', $dealerName, -1, PREG_SPLIT_NO_EMPTY))
@@ -46,11 +33,13 @@
     </span>
 
     <span class="mt-3 flex min-w-0 items-end justify-between gap-2">
-        <span class="line-clamp-2 min-w-0 text-left text-[11px] font-bold leading-snug text-gray-500 dark:text-gray-400 sm:text-xs">
-            {{ $dealerLocation }}
-        </span>
+        @if($dealerLocation)
+            <span class="line-clamp-2 min-w-0 text-left text-[11px] font-bold leading-snug text-gray-500 dark:text-gray-400 sm:text-xs">
+                {{ $dealerLocation }}
+            </span>
+        @endif
 
-        <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#C81424] transition group-hover:bg-[#C81424] group-hover:text-white dark:text-red-300 dark:group-hover:bg-[#C81424] dark:group-hover:text-white" aria-hidden="true">
+        <span class="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#C81424] transition group-hover:bg-[#C81424] group-hover:text-white dark:text-red-300 dark:group-hover:bg-[#C81424] dark:group-hover:text-white" aria-hidden="true">
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M5 12h14m-6-6 6 6-6 6" />
             </svg>

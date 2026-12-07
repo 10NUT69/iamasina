@@ -204,6 +204,7 @@ class ServiceController extends Controller
         'currentModel'    => $currentModel,
         'listingPagination' => $paginationMeta,
         'featuredDealers' => $featuredDealers,
+        'featuredDealerPlaces' => $isHomepage ? $this->dealerPrimaryPlaces($featuredDealers) : collect(),
         'filterFacets'    => $filterFacets,
     ]);
 }
@@ -211,9 +212,7 @@ class ServiceController extends Controller
 public function dealers(Request $request, ?string $countySlug = null, ?string $citySlug = null)
 {
     $directory = $this->dealerCardsQuery()
-        ->addSelect('address')
         ->when($this->usersTableHasColumn('is_active'), fn ($query) => $query->where('is_active', true))
-        ->without(['dealerCounty', 'dealerLocality', 'dealerUrlLocality', 'dealerUrlLocality.county'])
         ->get();
 
     $nationalDealerTotal = $directory->count();
@@ -1291,12 +1290,6 @@ public function indexAutoPath(
     {
         $query = $this->dealerDirectoryUsers()
             ->select($this->dealerCardColumns())
-            ->with([
-                'dealerCounty:id,slug',
-                'dealerLocality:id,county_id,slug',
-                'dealerUrlLocality:id,county_id,slug',
-                'dealerUrlLocality.county:id,slug',
-            ])
             ->whereHas('services', fn ($servicesQuery) => $servicesQuery->where('status', 'active'))
             ->withCount([
                 'services as active_services_count' => fn ($servicesQuery) => $servicesQuery->where('status', 'active'),
@@ -1331,6 +1324,7 @@ public function indexAutoPath(
             'county_id',
             'city',
             'locality_id',
+            'address',
             'created_at',
         ];
 

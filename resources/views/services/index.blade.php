@@ -325,7 +325,10 @@
                 <div class="dealer-carousel-track no-scrollbar" data-dealer-track>
                     @foreach($featuredDealers as $dealer)
                         <div data-dealer-card>
-                            @include('services.partials.dealer_card', ['dealer' => $dealer])
+                            @include('services.partials.dealer_card', [
+                                'dealer' => $dealer,
+                                'dealerLocation' => $featuredDealerPlaces[$dealer->id]['label'],
+                            ])
                         </div>
                     @endforeach
                 </div>
