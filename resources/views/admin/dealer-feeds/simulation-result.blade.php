@@ -52,7 +52,9 @@
         <p class="text-slate-600">Simularea verifică datele și asocierile cu anunțurile existente. Pozele nu sunt descărcate.</p>
         @php($changes = $report['change_counts'])
         @php($hasChanges = $changes['new'] + $changes['updated'] + $changes['withdrawn'] + $changes['reactivated'] > 0)
-        @if ($report['blocked'] === 0 && ($hasChanges || $mappingNotices) && $latestImport?->import_status !== 'queued' && ! $latestImport?->import_waiting && ! $galleryWaiting)
+        @if (! $source->hasConfirmedMapping())
+            <p class="text-amber-800 dark:text-amber-300">Înainte de import, <a href="#mapare-feed" class="font-semibold underline">confirmă maparea câmpurilor</a>.</p>
+        @elseif ($report['blocked'] === 0 && ($hasChanges || $mappingNotices) && $latestImport?->import_status !== 'queued' && ! $latestImport?->import_waiting && ! $galleryWaiting)
             <form method="POST" action="{{ route('admin.dealer-feeds.import', $source) }}"
                   data-confirm-message="{{ ! $hasChanges ? 'Salvezi mapările de verificat în istoric?' : ($report['is_sync'] ? 'Aplici modificările din această verificare?' : 'Pornești importul. Anunțurile vor fi publicate automat după procesarea pozelor. Continui?') }}"
                   onsubmit="return confirm(this.dataset.confirmMessage)">

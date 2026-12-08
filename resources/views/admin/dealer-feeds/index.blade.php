@@ -5,10 +5,6 @@
         <header class="flex flex-wrap items-center justify-between gap-4">
             <h1 class="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Import anunțuri</h1>
             <a href="#istoric-mapari" class="text-sm font-semibold text-slate-700 underline">Istoric mapări</a>
-            <a href="{{ route('admin.users.dealers.create') }}" target="_blank" rel="noopener"
-               class="inline-flex items-center rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
-                Adaugă dealer
-            </a>
         </header>
 
         <section aria-labelledby="start-feed" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -24,7 +20,12 @@
                 <input type="hidden" name="test_feed" value="1">
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
-                        <x-input-label for="dealer_id" value="Dealer" />
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <x-input-label for="dealer_id" value="Dealer" />
+                            <a href="{{ route('admin.users.dealers.create') }}" target="_blank" rel="noopener" class="text-sm font-semibold text-slate-700 underline">
+                                Creează dealer
+                            </a>
+                        </div>
                         <select id="dealer_id" name="dealer_id" required class="mt-1.5 block w-full rounded-lg border-slate-300 text-sm">
                             <option value="">Alege dealerul</option>
                             @foreach ($dealers as $dealer)

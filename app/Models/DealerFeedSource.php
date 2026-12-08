@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\DealerFeedPreview;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,7 @@ class DealerFeedSource extends Model
 {
     public const DEFAULT_PROFILE = 'wordpress-1';
     public const PLUS_AUTO_PROFILE = 'plus-auto-api';
+    public const WORDPRESS_UNIVERSAL_PROFILE = 'wordpress-universal';
 
     protected $fillable = ['dealer_id', 'name', 'url', 'profile', 'mapping'];
 
@@ -91,6 +93,22 @@ class DealerFeedSource extends Model
     public function isPlusAuto(): bool
     {
         return $this->profile === self::PLUS_AUTO_PROFILE;
+    }
+
+    public function isWordPressUniversal(): bool
+    {
+        return $this->profile === self::WORDPRESS_UNIVERSAL_PROFILE;
+    }
+
+    public function hasConfirmedMapping(): bool
+    {
+        return ! $this->isWordPressUniversal()
+            || (! empty($this->mapping['id']) && DealerFeedPreview::hasPinnedMapping($this->mapping));
+    }
+
+    public function mappingVersion(): string
+    {
+        return hash('sha256', json_encode([$this->mapping, $this->last_check['run_id'] ?? null], JSON_THROW_ON_ERROR));
     }
 
     public function photoDomain(): string

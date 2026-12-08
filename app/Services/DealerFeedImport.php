@@ -74,7 +74,8 @@ class DealerFeedImport
             $report = $this->simulation->run($source, includePlan: true, lockAds: true, downloaded: $downloaded);
             $counts = $report['change_counts'];
             $stock = $report['tracked_stock'];
-            if ($report['blocked'] || ($stock >= 4 && ($counts['missing'] + $counts['withdrawn']) * 2 > $stock)) {
+            if ($report['blocked'] || (($stock >= 4 || $source->isWordPressUniversal())
+                && ($counts['missing'] + $counts['withdrawn']) * 2 > $stock)) {
                 return;
             }
             $this->modelMapping->record($source, $report['model_mappings']);
@@ -237,6 +238,9 @@ class DealerFeedImport
 
     private function confirmedPlan(DealerFeedSource $source, int $runId, string $fingerprint, bool $lockAds = false): array
     {
+        if (! $source->hasConfirmedMapping()) {
+            throw new DealerFeedException('Salvează maparea câmpurilor înainte să confirmi importul.');
+        }
         $report = $this->simulation->run($source, includePlan: true, lockAds: $lockAds);
         if ($report['run_id'] !== $runId || $report['blocked'] || ! hash_equals($report['fingerprint'], $fingerprint)) {
             throw new DealerFeedException('Datele importului s-au schimbat sau au blocaje. Repetă simularea.');

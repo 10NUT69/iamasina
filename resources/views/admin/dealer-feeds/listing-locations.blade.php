@@ -4,10 +4,39 @@
     <input type="hidden" name="run_id" value="{{ $report['run_id'] }}">
     <input type="hidden" name="fingerprint" value="{{ $report['fingerprint'] }}">
     <input type="hidden" name="location_choices" value="{}">
-    @php($hasMissingLocation = collect($report['branches'] + $report['locations'])->contains(fn ($item) => $item['locality_id'] === null))
+    @php
+        $hasMissingLocation = collect($report['branches'] + $report['locations'])->contains(fn ($item) => $item['locality_id'] === null);
+        $useLocationBulkPicker = $source->isWordPressUniversal();
+        $missingListings = $useLocationBulkPicker ? collect($report['locations'])->whereNull('locality_id')->count() : 0;
+    @endphp
     <h4 class="font-semibold text-slate-800">{{ $hasMissingLocation ? 'Locații de completat' : 'Locații pentru import' }}</h4>
     @if ($hasMissingLocation)
         <p class="text-slate-600">Alege județul și localitatea pentru rândurile necompletate, apoi salvează.</p>
+    @endif
+    @if ($missingListings > 1)
+        <fieldset data-bulk-location class="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <legend class="px-1 font-semibold text-slate-800">Alege locația pentru anunțurile fără localitate</legend>
+            <div class="grid gap-2 sm:grid-cols-2">
+                <div>
+                    <label for="bulk-location-county" class="block text-slate-700">Județ</label>
+                    <select id="bulk-location-county" data-county class="mt-1 w-full rounded-md border-slate-300 text-sm">
+                        <option value="">Alege județul</option>
+                        @foreach ($locationCatalog as $countyId => $county)
+                            <option value="{{ $countyId }}">{{ $county['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="bulk-location-locality" class="block text-slate-700">Localitate</label>
+                    <select id="bulk-location-locality" data-locality-select class="mt-1 w-full rounded-md border-slate-300 text-sm" disabled></select>
+                </div>
+            </div>
+            <button type="button" data-apply-bulk-location disabled
+                    class="rounded-md border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-800 disabled:opacity-50">
+                Aplică la anunțurile fără localitate
+            </button>
+            <p class="text-slate-600" data-bulk-location-feedback aria-live="polite">{{ $missingListings }} anunțuri fără localitate de completat individual.</p>
+        </fieldset>
     @endif
     <div class="space-y-3">
         @foreach ($report['branches'] + $report['locations'] as $key => $item)
@@ -30,7 +59,7 @@
                         <select id="locality-{{ $key }}" data-locality-select class="mt-1 w-full rounded-md border-slate-300 text-sm"></select>
                     </div>
                 </div>
-                @if ($key === array_key_first($report['locations']) && count($report['locations']) > 1)
+                @if (! $useLocationBulkPicker && $key === array_key_first($report['locations']) && count($report['locations']) > 1)
                     <label class="mt-3 flex items-center gap-2 font-medium text-slate-800">
                         <input type="checkbox" data-copy-location disabled class="rounded border-slate-300 disabled:opacity-50">
                         Folosește județul și localitatea de aici pentru toate anunțurile din listă
@@ -62,6 +91,38 @@
         for (const row of rows) {
             showLocalities(row, row.dataset.locality);
             row.querySelector('[data-county]').addEventListener('change', () => showLocalities(row));
+        }
+
+        const bulk = form.querySelector('[data-bulk-location]');
+        if (bulk) {
+            const county = bulk.querySelector('[data-county]');
+            const locality = bulk.querySelector('[data-locality-select]');
+            const apply = bulk.querySelector('[data-apply-bulk-location]');
+            const feedback = bulk.querySelector('[data-bulk-location-feedback]');
+            const unresolvedListings = rows.filter(row => row.hasAttribute('data-listing-location') && row.dataset.locality === '');
+            showLocalities(bulk);
+
+            county.addEventListener('change', () => {
+                showLocalities(bulk);
+                apply.disabled = true;
+            });
+            locality.addEventListener('change', () => {
+                apply.disabled = !locality.value;
+            });
+            apply.addEventListener('click', () => {
+                if (!locality.value) return;
+                let applied = 0;
+                for (const row of unresolvedListings) {
+                    const rowCounty = row.querySelector('[data-county]');
+                    if (row.querySelector('[data-locality-select]').value || (rowCounty.value && rowCounty.value !== county.value)) continue;
+                    rowCounty.value = county.value;
+                    showLocalities(row, locality.value);
+                    applied++;
+                }
+                feedback.textContent = applied
+                    ? `Locația a fost selectată pentru ${applied} ${applied === 1 ? 'anunț' : 'anunțuri'}.`
+                    : 'Nu au rămas anunțuri fără localitate pentru acest județ.';
+            });
         }
 
         const copyLocation = form.querySelector('[data-copy-location]');

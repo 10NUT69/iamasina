@@ -10,6 +10,7 @@ use App\Models\Locality;
 use App\Models\User;
 use App\Services\DealerFeedCheck;
 use App\Services\DealerFeedException;
+use App\Services\DealerFeedFieldAliasCatalog;
 use App\Services\DealerFeedImport;
 use App\Services\DealerFeedPreview;
 use App\Services\DealerFeedSimulation;
@@ -77,7 +78,82 @@ class DealerFeedSourceController extends Controller
             return $this->saveLocations($request, $source, $simulation);
         }
 
+        if ($request->boolean('save_mapping_and_simulate') && $source->isWordPressUniversal()) {
+            return $this->saveUniversalMapping($request, $source, $checks);
+        }
+
         return $this->save($request, $source, $checks);
+    }
+
+    private function saveUniversalMapping(Request $request, DealerFeedSource $source, DealerFeedCheck $checks): RedirectResponse
+    {
+        $fields = array_keys(DealerFeedPreview::FIELDS);
+        $input = $request->validate([
+            'run_id' => ['required', 'integer', 'min:1'],
+            'mapping_version' => ['required', 'regex:/\A[a-f0-9]{64}\z/'],
+            'mapping' => ['required', 'array:'.implode(',', $fields)],
+            'mapping.*' => ['nullable', 'string', 'max:255'],
+            'promote_aliases' => ['sometimes', 'array', 'max:'.count($fields)],
+            'promote_aliases.*' => ['string', 'distinct', Rule::in($fields)],
+        ]);
+        $edit = route('admin.dealer-feeds.edit', $source);
+        $aliases = app(DealerFeedFieldAliasCatalog::class);
+
+        try {
+            DB::transaction(function () use ($source, $input, $fields, $checks, $aliases) {
+                $source = DealerFeedSource::query()->lockForUpdate()->findOrFail($source->id);
+                if (! $source->isWordPressUniversal() || ! hash_equals($source->mappingVersion(), $input['mapping_version'])
+                    || (int) ($source->last_check['run_id'] ?? 0) !== (int) $input['run_id']) {
+                    throw new DealerFeedException('Maparea sau fișierul verificat s-a schimbat. Verifică din nou câmpurile afișate.');
+                }
+                if ($source->hasWorkInProgress()) {
+                    throw new DealerFeedException('Așteaptă să se termine importul în curs înainte să schimbi maparea.');
+                }
+                $checks->verifiedRun($source);
+
+                $columns = $source->last_check['columns'] ?? [];
+                $suggested = $source->last_check['suggested'] ?? [];
+                $mapping = [];
+                foreach ($fields as $field) {
+                    $choice = array_key_exists($field, $input['mapping'])
+                        ? ($input['mapping'][$field] ?? '')
+                        : ($source->mapping[$field] ?? self::AUTOMATIC_MAPPING);
+                    $column = $choice === self::AUTOMATIC_MAPPING ? ($suggested[$field] ?? '') : $choice;
+                    if ($column !== '' && ! in_array($column, $columns, true)) {
+                        throw new DealerFeedException('Câmpul „'.$column.'” lipsește din fișierul verificat.');
+                    }
+                    $mapping[$field] = $column;
+                }
+                foreach (['id', 'brand', 'model', 'year'] as $required) {
+                    if ($mapping[$required] === '') {
+                        throw new DealerFeedException('Alege câmpul din feed pentru „'.DealerFeedPreview::FIELDS[$required].'”.');
+                    }
+                }
+                if (isset($source->mapping['id']) && $mapping['id'] !== $source->mapping['id'] && $source->listings()->exists()) {
+                    throw new DealerFeedException('Câmpul ID extern este folosit deja de anunțurile asociate acestei surse.');
+                }
+                foreach ($input['promote_aliases'] ?? [] as $field) {
+                    $column = $mapping[$field];
+                    if ($column === '' || ($input['mapping'][$field] ?? null) !== $column) {
+                        throw new DealerFeedException('Alege explicit câmpul din feed pe care îl adaugi în catalogul comun.');
+                    }
+                    $aliases->promote($field, $column);
+                }
+
+                $source->mapping = $mapping;
+                $checks->refreshMapping($source);
+                if (isset($source->last_check['error'])) {
+                    throw new DealerFeedException($source->last_check['error']);
+                }
+                $source->save();
+            }, 3);
+        } catch (DealerFeedException $exception) {
+            return redirect($edit.'#mapare-feed')->withErrors(['mapping' => $exception->getMessage()])
+                ->withInput($request->only(['mapping']));
+        }
+
+        return redirect()->route('admin.dealer-feeds.edit', ['source' => $source, 'simuleaza' => 1])
+            ->withFragment('simulare-import')->with('status', 'Maparea feedului a fost salvată.');
     }
 
     private function saveLocations(Request $request, DealerFeedSource $source, DealerFeedSimulation $simulation): RedirectResponse
@@ -133,7 +209,8 @@ class DealerFeedSourceController extends Controller
     public function check(DealerFeedSource $source, DealerFeedCheck $checks): RedirectResponse
     {
         $error = $checks->run($source);
-        $redirect = redirect()->route('admin.dealer-feeds.edit', $source)->withFragment('previzualizare-feed');
+        $fragment = $source->isWordPressUniversal() && ! $error ? 'mapare-feed' : 'previzualizare-feed';
+        $redirect = redirect()->route('admin.dealer-feeds.edit', $source)->withFragment($fragment);
 
         return $error ? $redirect->withErrors(['feed' => $error]) : $redirect;
     }
@@ -158,6 +235,8 @@ class DealerFeedSourceController extends Controller
     {
         $knownColumns = array_unique(array_merge([self::AUTOMATIC_MAPPING], $source->last_check['columns'] ?? [], array_values($source->mapping ?? [])));
         $plusAuto = $request->input('profile', $source->profile) === DealerFeedSource::PLUS_AUTO_PROFILE;
+        $universal = $request->input('profile', $source->profile) === DealerFeedSource::WORDPRESS_UNIVERSAL_PROFILE;
+        $hasSeparateMapping = $plusAuto || $universal || $source->isWordPressUniversal();
         $validator = Validator::make($request->all(), [
             'dealer_id' => $source->exists
                 ? ['sometimes', 'integer', Rule::in([$source->dealer_id])]
@@ -168,8 +247,8 @@ class DealerFeedSourceController extends Controller
                 ? [Rule::requiredIf(! $source->getRawOriginal('api_token')), 'nullable', 'string', 'max:1024', 'regex:#\A[A-Za-z0-9._+/=~-]+\z#D']
                 : ['exclude'],
             'profile' => ['sometimes', 'required', Rule::in(array_keys(config('dealer-feeds.profiles')))],
-            'mapping' => $plusAuto ? ['exclude'] : ['sometimes', 'array:'.implode(',', array_keys(DealerFeedPreview::FIELDS))],
-            'mapping.*' => $plusAuto ? ['exclude'] : ['nullable', 'string', 'max:255', Rule::in($knownColumns)],
+            'mapping' => $hasSeparateMapping ? ['exclude'] : ['sometimes', 'array:'.implode(',', array_keys(DealerFeedPreview::FIELDS))],
+            'mapping.*' => $hasSeparateMapping ? ['exclude'] : ['nullable', 'string', 'max:255', Rule::in($knownColumns)],
         ], attributes: ['url' => 'URL feed', 'api_token' => 'tokenul API', 'dealer_id' => 'dealer', 'name' => 'numele sursei']);
 
         if ($validator->fails()) {
@@ -229,6 +308,7 @@ class DealerFeedSourceController extends Controller
             }
 
             $wasPlusAuto = $source->isPlusAuto();
+            $wasUniversal = $source->isWordPressUniversal();
             $source->fill($data);
             if ($source->isPlusAuto()) {
                 if ($token !== null) {
@@ -241,6 +321,9 @@ class DealerFeedSourceController extends Controller
             }
 
             if ($source->exists && $source->isDirty('profile')) {
+                if ($wasUniversal !== $source->isWordPressUniversal() && ($source->listings()->exists() || $source->hasWorkInProgress())) {
+                    throw new DealerFeedException('Modelul WordPress universal se poate schimba doar pentru o sursă fără anunțuri asociate sau import în curs.');
+                }
                 if ($wasPlusAuto !== $source->isPlusAuto() && $source->listings()->exists()) {
                     throw new DealerFeedException('Sursa are deja anunțuri asociate și nu poate schimba modelul în sau din Plus-Auto API.');
                 }
@@ -250,8 +333,11 @@ class DealerFeedSourceController extends Controller
                 }
             }
             if ($source->isDirty(['url', 'profile', 'api_token'])) {
-                if ($source->exists && ($wasPlusAuto || $source->isPlusAuto()) && $source->hasWorkInProgress()) {
-                    throw new DealerFeedException('Așteaptă să se termine importul în curs înainte să schimbi conexiunea Plus-Auto.');
+                if ($source->exists && ($wasPlusAuto || $source->isPlusAuto() || $wasUniversal || $source->isWordPressUniversal())
+                    && $source->hasWorkInProgress()) {
+                    throw new DealerFeedException($wasUniversal || $source->isWordPressUniversal()
+                        ? 'Așteaptă să se termine importul în curs înainte să schimbi conexiunea.'
+                        : 'Așteaptă să se termine importul în curs înainte să schimbi conexiunea Plus-Auto.');
                 }
                 $preview = $source->runs()->whereNull('import_status')->find($source->last_check['run_id'] ?? 0);
                 if ($preview) {

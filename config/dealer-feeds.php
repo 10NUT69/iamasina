@@ -1,5 +1,7 @@
 <?php
 
+$universalGalleryAliases = ['imagesimage', 'imagesimageurl', 'photosphoto', 'photosphotourl', 'galleryimage', 'galleryimageurl'];
+
 return [
     'profiles' => [
         'wordpress-1' => [
@@ -49,6 +51,39 @@ return [
                 'fuel' => 'fuel_label',
                 'transmission' => 'trans_label',
                 'photos' => 'images',
+            ],
+        ],
+        'wordpress-universal' => [
+            'label' => 'WordPress universal',
+            'format' => 'xml',
+            'universal_xml' => true,
+            'photo_separator' => '|',
+            'default_currency' => '',
+            'branch_code' => 'branch_code',
+            'branch_name' => 'branch_name',
+            'columns' => [],
+            'field_aliases' => [
+                'id' => ['listingid', 'postid', 'vehicleid'],
+                'brand' => ['manufacturer'],
+                'year' => ['manufactureyear', 'productionyear'],
+                'mileage' => ['mileage', 'kilometraj', 'odometerkm'],
+                'price_eur' => ['priceamount', 'priceinron', 'priceron', 'pretinlei'],
+                'body' => ['body', 'bodystyle', 'bodylabel'],
+                'fuel' => ['fueltype', 'fuellabel'],
+                'transmission' => ['translabel', 'gearbox'],
+                'engine_cc' => ['displacementcc', 'cilindree'],
+                'power' => ['power'],
+                'county' => ['region'],
+                'status' => ['availability'],
+                'photos' => ['photos', 'gallery', ...$universalGalleryAliases],
+            ],
+            'gallery_aliases' => $universalGalleryAliases,
+            'value_aliases' => [
+                'body' => ['berlina' => 'Sedan'],
+                'fuel' => ['hybrid' => 'Hibrid'],
+            ],
+            'model_aliases' => [
+                'mercedesbenz' => ['aclass' => 'A', 'cclass' => 'C'],
             ],
         ],
         'plus-auto-api' => [
@@ -107,6 +142,7 @@ return [
         'drive' => ['tractiune', 'drive'],
         'engine_cc' => ['capacitatemotor', 'enginecc'],
         'power' => ['putere', 'puterecp', 'caiputere', 'powerhp', 'horsepower'],
+        'emission_standard' => ['emissionstandard', 'normapoluare', 'normaeuro', 'eurostandard'],
         'county' => ['judet', 'county', 'countyname'],
         'locality' => ['localitate', 'locality', 'oras', 'city', 'cityname'],
         'status' => ['tipoferta', 'status'],

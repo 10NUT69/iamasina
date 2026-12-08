@@ -13,6 +13,7 @@ use App\Models\DealerFeedListing;
 use App\Models\DealerFeedSource;
 use App\Models\DealerFeedTrial;
 use App\Models\Locality;
+use App\Models\NormaPoluare;
 use App\Models\Service;
 use App\Models\Tractiune;
 use App\Support\ServiceImageStorage;
@@ -60,11 +61,15 @@ class DealerFeedTrialImport
         [$county, $locality] = $this->mappedLocation($entry);
         $needsLocation = ! $county || ! $locality;
         $branchLocation = null;
+        $locationGroup = null;
         if ($needsLocation) {
             $branch = $entry['branch_code'] ?? '';
             if ($branch !== '') {
                 $branchLocation = $this->selectedLocation($source->location_overrides[DealerFeedSource::branchLocationKey($branch)] ?? null)
                     ?? $this->configuredBranchLocation($source->domain(), $branch);
+            } elseif ($source->isWordPressUniversal() && $entry['locality'] !== '') {
+                $locationGroup = $this->locationGroup($entry['county'], $entry['locality']);
+                $branchLocation = $this->selectedLocation($source->location_overrides[$locationGroup['key']] ?? null);
             }
             $choice = $localityId ?? ($source->location_overrides[DealerFeedListing::externalKey($entry['id'])] ?? null);
             $selected = $this->selectedLocation($choice) ?? $branchLocation;
@@ -95,7 +100,7 @@ class DealerFeedTrialImport
             $model = $this->modelMapping->otherModel($models);
         }
         $title = $this->plainText($entry['title']);
-        $description = $this->plainText($entry['description']);
+        $description = $this->plainText($entry['description'], stripFeedMarkup: true);
         $year = $this->integer($entry['year'], 1886, now()->year + 1);
         $warnings = [];
         $errors = [];
@@ -220,6 +225,16 @@ class DealerFeedTrialImport
                 $warnings[] = $label.($source->isPlusAuto() ? ' ('.$value.')' : '').' nu are o asociere unică și va rămâne necompletată.';
             }
         }
+        $emission = $entry['emission_standard'] ?? '';
+        if ($emission !== '') {
+            $standard = $this->match(once(fn () => NormaPoluare::all(['id', 'nume', 'slug'])), $emission, 'nume');
+            if ($standard) {
+                $catalog['emission_standard'] = $standard->nume;
+                $attributes['norma_poluare_id'] = $standard->id;
+            } else {
+                $warnings[] = 'Norma de poluare „'.$emission.'” nu are o asociere unică în catalog.';
+            }
+        }
 
         return [
             'values' => $entry,
@@ -233,6 +248,17 @@ class DealerFeedTrialImport
             'locality' => $locality?->name,
             'photo_total' => count($photos),
             'photos' => array_slice($photos, 0, ServiceImageStorage::MAX_IMAGES),
+        ] + ($locationGroup ? ['location_group' => $locationGroup] : []);
+    }
+
+    private function locationGroup(string $county, string $locality): array
+    {
+        $normalized = array_map(fn ($value) => Str::lower(Str::squish(Str::ascii($value))), [$county, $locality]);
+
+        return [
+            'key' => 'location:'.hash('sha256', json_encode($normalized, JSON_THROW_ON_ERROR)),
+            'id' => $locality,
+            'title' => Str::limit($county === '' ? $locality : $locality.' · '.$county, 140),
         ];
     }
 
@@ -276,6 +302,9 @@ class DealerFeedTrialImport
 
         $trial = DB::transaction(function () use ($source, $externalId, $review) {
             $currentSource = DealerFeedSource::query()->lockForUpdate()->findOrFail($source->id);
+            if (! $currentSource->hasConfirmedMapping()) {
+                throw new DealerFeedException('Salvează maparea câmpurilor înainte să pornești proba.');
+            }
             if ($currentSource->dealer_id !== $source->dealer_id || $currentSource->url !== $source->url
                 || $currentSource->profile !== $source->profile || $currentSource->mapping !== $source->mapping
                 || $currentSource->location_overrides !== $source->location_overrides
@@ -369,11 +398,32 @@ class DealerFeedTrialImport
         return $number >= $minimum && $number <= $maximum ? $number : null;
     }
 
-    private function plainText(string $value): string
+    private function plainText(string $value, bool $stripFeedMarkup = false): string
     {
         $value = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $removedMarkup = false;
+        if ($stripFeedMarkup && str_contains($value, '[')) {
+            $attributes = <<<'REGEX'
+(?:[^\[\]"']++|"[^"]*"|'[^']*')*
+REGEX;
+            // Blocks embedded by WPBakery can contain encoded HTML or JavaScript instead of description text.
+            $cleaned = preg_replace('~\[(vc_raw_(?:html|js))\b'.$attributes.'\].*?(?:\[/\1\s*\]|\z)~is', "\n", $value) ?? $value;
+            $removedMarkup = $cleaned !== $value;
+            $value = $cleaned;
+        }
         $value = preg_replace('~<(?:br\b[^>]*|/(?:p|div|li))>~i', "\n", $value);
+        $value = strip_tags($value);
 
-        return trim(strip_tags($value));
+        if ($stripFeedMarkup && str_contains($value, '[')) {
+            $cleaned = preg_replace('~\[(?:[^\[\]]++|(?R))*\]~', ' ', $value) ?? $value;
+            $removedMarkup = $removedMarkup || $cleaned !== $value;
+            $value = $cleaned;
+        }
+        if ($removedMarkup) {
+            $value = preg_replace('/[ \t]{2,}/', ' ', $value);
+            $value = preg_replace('/(?:[ \t]*\R){3,}/', "\n\n", $value);
+        }
+
+        return trim($value);
     }
 }

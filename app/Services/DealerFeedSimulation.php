@@ -23,6 +23,9 @@ class DealerFeedSimulation
             throw new DealerFeedException('Sursa trebuie să aparțină unui dealer activ.');
         }
         $automatic = $downloaded !== null;
+        if ($automatic && ! $source->hasConfirmedMapping()) {
+            throw new DealerFeedException('Salvează maparea înainte de sincronizarea feedului.');
+        }
         $run = $downloaded === null ? $this->checks->verifiedRun($source) : null;
         $entries = iterator_to_array($this->preview->entries(
             $downloaded ?? $this->checks->read($run), $source->mapping ?? [], $source->profile,
@@ -32,10 +35,12 @@ class DealerFeedSimulation
             'service' => fn ($query) => $query->when($lockAds, fn ($ads) => $ads->lockForUpdate()),
             'trial:id,listing_id,status',
         ])->get()->keyBy('external_key');
-        if ($automatic && $source->isPlusAuto() && ! $linked->contains(fn (DealerFeedListing $listing) =>
+        if ($automatic && ($source->isPlusAuto() || $source->isWordPressUniversal()) && ! $linked->contains(fn (DealerFeedListing $listing) =>
             $listing->import_status === 'published' && $listing->service?->user_id === $source->dealer_id
                 && isset($idCounts[$listing->external_id]))) {
-            throw new DealerFeedException('Inventarul Plus-Auto nu conține niciun ID publicat pentru această sursă. Verifică asocierea în Admin.');
+            throw new DealerFeedException($source->isPlusAuto()
+                ? 'Inventarul Plus-Auto nu conține niciun ID publicat pentru această sursă. Verifică asocierea în Admin.'
+                : 'Feedul nu conține niciun ID publicat pentru această sursă. Verifică maparea ID-ului extern în Admin.');
         }
 
         $result = [
@@ -215,11 +220,12 @@ class DealerFeedSimulation
         if (! $review['needs_location']) {
             return;
         }
-        if ($entry['branch_code'] !== '') {
-            $branch = DealerFeedSource::branchLocationKey($entry['branch_code']);
+        $group = $review['location_group'] ?? null;
+        if ($entry['branch_code'] !== '' || $group) {
+            $branch = $group['key'] ?? DealerFeedSource::branchLocationKey($entry['branch_code']);
             $result['branches'][$branch] ??= [
-                'id' => $entry['branch_code'],
-                'title' => $entry['branch_name'] ?: $entry['branch_code'],
+                'id' => $group['id'] ?? $entry['branch_code'],
+                'title' => $group['title'] ?? ($entry['branch_name'] ?: $entry['branch_code']),
                 'county_id' => $review['branch_location']?->county_id,
                 'locality_id' => $review['branch_location']?->id,
                 'count' => 0,

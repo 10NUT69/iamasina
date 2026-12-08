@@ -62,7 +62,7 @@
                                     <td class="p-3">{{ $review['photo_total'] }}</td>
                                     <td class="p-3">Primele {{ count($review['photos']) }}, în ordinea feedului</td>
                                 @else
-                                    <td class="max-w-xs break-words p-3">{{ \Illuminate\Support\Str::limit(strip_tags($review['values'][$field]), 180) ?: '—' }}</td>
+                                    <td class="max-w-xs break-words p-3">{{ \Illuminate\Support\Str::limit(strip_tags($review['values'][$field] ?? ''), 180) ?: '—' }}</td>
                                     <td class="max-w-xs break-words p-3">
                                         @if (isset($values[$field]))
                                             {{ \Illuminate\Support\Str::limit((string) ($review['attributes'][$values[$field]] ?? ''), 180) ?: '—' }}
@@ -87,20 +87,26 @@
                 </table>
             </div>
 
-            <form method="POST" action="{{ route('admin.dealer-feeds.trials.store', $source) }}" class="space-y-2">
-                @csrf
-                <input type="hidden" name="external_id" value="{{ $externalId }}">
-                @if ($localityId)
-                    <input type="hidden" name="locality_id" value="{{ $localityId }}">
-                @endif
-                <input type="hidden" name="fingerprint" value="{{ $review['fingerprint'] }}">
-                <x-primary-button :disabled="$review['errors'] !== []" class="disabled:cursor-not-allowed disabled:opacity-50">
-                    Importă de probă
-                </x-primary-button>
-                @if ($review['errors'] !== [])
-                    <p class="text-sm text-slate-600">Corectează erorile afișate deasupra tabelului ca să poți porni proba.</p>
-                @endif
-            </form>
+            @if ($source->hasConfirmedMapping())
+                <form method="POST" action="{{ route('admin.dealer-feeds.trials.store', $source) }}" class="space-y-2">
+                    @csrf
+                    <input type="hidden" name="external_id" value="{{ $externalId }}">
+                    @if ($localityId)
+                        <input type="hidden" name="locality_id" value="{{ $localityId }}">
+                    @endif
+                    <input type="hidden" name="fingerprint" value="{{ $review['fingerprint'] }}">
+                    <x-primary-button :disabled="$review['errors'] !== []" class="disabled:cursor-not-allowed disabled:opacity-50">
+                        Importă de probă
+                    </x-primary-button>
+                    @if ($review['errors'] !== [])
+                        <p class="text-sm text-slate-600">Corectează erorile afișate deasupra tabelului ca să poți porni proba.</p>
+                    @endif
+                </form>
+            @else
+                <p class="text-sm text-amber-800 dark:text-amber-300">
+                    Înainte de importul de probă, <a href="{{ route('admin.dealer-feeds.edit', $source) }}#mapare-feed" class="font-semibold underline">confirmă maparea câmpurilor</a>.
+                </p>
+            @endif
         @endif
     </div>
 @endsection
