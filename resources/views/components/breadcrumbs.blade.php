@@ -1,4 +1,4 @@
-@props(['items' => [], 'markLastCurrent' => true])
+@props(['items' => [], 'markLastCurrent' => true, 'tone' => 'default'])
 
 @php
     $markLastCurrent = filter_var($markLastCurrent, FILTER_VALIDATE_BOOLEAN);
@@ -16,6 +16,12 @@
         ->values();
 
     $count = $crumbs->count();
+    $segmentColors = $tone === 'warm'
+        ? 'bg-[#f9e5e3] text-[#702329] hover:bg-[#f8d7d5] active:bg-[#f4c8c5] dark:bg-[#382326] dark:text-[#f8dbdf] dark:hover:bg-[#493033] dark:active:bg-[#552d34]'
+        : 'bg-[#EEF2F8] text-[#172033] hover:bg-[#E5EBF4] active:bg-[#DCE4EF] dark:bg-[#1F2937] dark:text-gray-100 dark:hover:bg-[#273449]';
+    $currentColors = $tone === 'warm'
+        ? 'rounded-r-md bg-[#f9e5e3] pr-2.5 text-[#8f111a] dark:bg-[#382326] dark:text-red-200 dark:hover:text-red-100'
+        : 'text-[#172033] dark:text-gray-100';
 @endphp
 
 @if($count)
@@ -28,8 +34,8 @@
                         ? 'polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%)'
                         : 'polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%, 9px 50%)';
                     $segmentPadding = $loop->first ? 'pl-2 pr-4' : 'pl-4 pr-4';
-                    $segmentClass = $segmentPadding . ' inline-flex h-7 max-w-[11rem] items-center bg-[#EEF2F8] text-[#172033] transition hover:bg-[#E5EBF4] active:bg-[#DCE4EF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C81424]/20 dark:bg-[#1F2937] dark:text-gray-100 dark:hover:bg-[#273449] sm:max-w-[14rem]';
-                    $currentClass = 'inline-flex h-7 max-w-[12rem] items-center pl-2.5 text-[#172033] dark:text-gray-100 sm:max-w-[18rem]';
+                    $segmentClass = $segmentPadding . ' inline-flex h-7 max-w-[11rem] items-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C81424]/20 sm:max-w-[14rem] ' . $segmentColors;
+                    $currentClass = 'inline-flex h-7 max-w-[12rem] items-center pl-2.5 sm:max-w-[18rem] ' . $currentColors;
                 @endphp
 
                 <li class="{{ $loop->first ? '' : '-ml-[7px]' }}">

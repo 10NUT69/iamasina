@@ -20,8 +20,6 @@
     $dealerLogoUrl = $dealer->dealer_logo_url;
     $dealerAddress = trim((string) $dealer->address);
     $mapDealerName = trim((string) ($dealer->company_name ?: $dealer->name));
-    $primaryLocality = $dealer->relationLoaded('primaryDealerLocation') ? $dealer->primaryDealerLocation?->locality : null;
-    $primaryLocation = $dealerPlace['label'];
 
     $dealerUrl = $dealer->dealer_public_url ?: url()->current();
     $dealerCanonicalUrl = $dealer->dealer_canonical_url ?: $dealerUrl;
@@ -43,36 +41,33 @@
 
             return ['href' => $href, 'label' => $display];
         })->values();
-    $formatLocation = static function (string $label, string $address, string $locality, Collection $phones) use ($mapDealerName): array {
-        $addressParts = array_map(fn ($part) => Str::slug($part), explode(',', $address));
-        $extraPlaces = array_filter(array_map('trim', explode(',', $locality)), fn ($place) =>
-            $place !== '' && !in_array(Str::slug($place), $addressParts, true)
-        );
-        $fullAddress = implode(', ', array_filter([$address, ...$extraPlaces]));
+    $formatLocation = static function (string $label, ?string $address, ?string $city, ?string $county, Collection $phones) use ($mapDealerName): array {
+        $fullAddress = DealerLocation::addressLabel(Str::squish((string) $address), $city, $county);
         $query = implode(', ', array_filter([$mapDealerName, $fullAddress]));
 
         return [
             'label' => $label,
-            'address' => $address,
             'fullAddress' => $fullAddress,
-            'locality' => $locality,
+            'locality' => DealerLocation::label($city, $county),
             'phones' => $phones,
             'mapsUrl' => $query !== '' ? 'https://www.google.com/maps/search/?' . http_build_query(['api' => 1, 'query' => $query]) : null,
         ];
     };
     $phoneItems = $formatPhones([$dealer->phone, $dealer->phone_2, $dealer->phone_3]);
     $primaryPhoneHref = $phoneItems->first()['href'] ?? null;
-    $workLocations = [$formatLocation('Punct principal', $dealerAddress, $primaryLocation, $phoneItems)];
+    $workLocations = [$formatLocation('Punct principal', $dealerAddress, $dealerLocationCity, $dealerLocationCounty, $phoneItems)];
     if ($dealer->relationLoaded('primaryDealerLocation') && ($secondaryLocation = $dealer->secondaryDealerLocation)) {
         $secondaryLocality = $secondaryLocation->locality;
         $workLocations[] = $formatLocation(
             'Punct secundar',
-            trim((string) $secondaryLocation->address),
-            DealerLocation::label($secondaryLocality?->name, $secondaryLocality?->county?->name),
+            $secondaryLocation->address,
+            $secondaryLocality?->name,
+            $secondaryLocality?->county?->name,
             $formatPhones([$secondaryLocation->phone]),
         );
     }
     $hasTwoLocations = count($workLocations) === 2;
+    $heroAddresses = array_filter(array_column($workLocations, 'fullAddress'), fn (string $address) => $address !== '');
     $stockRemainder = $activeStockCount % 100;
     $stockUnit = $activeStockCount === 1
         ? 'mașină'
@@ -153,31 +148,30 @@
 @endsection
 
 @section('hero')
-    <div class="bg-[#fff7f8] pt-14 md:pt-[72px] dark:bg-[#171112]">
-        <div class="mx-auto max-w-[1536px] px-4 sm:px-6 lg:px-8">
-            <x-breadcrumbs :items="$dealerBreadcrumbItems" class="py-2" />
+    <div class="pt-14 md:pt-[72px]">
+        <div class="relative isolate overflow-hidden bg-[#f8e9e7] dark:bg-[#171112]">
+            <img src="{{ $dealerHeroImage }}" alt="" width="1900" height="633" fetchpriority="high" decoding="async"
+                 class="absolute inset-0 -z-20 h-full w-full object-cover object-right">
+            <div aria-hidden="true" class="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#fbefed_0%,rgba(251,239,237,0.96)_29%,rgba(251,239,237,0.64)_65%,rgba(251,239,237,0.10)_100%)] lg:bg-[linear-gradient(90deg,#fbefed_0%,rgba(251,239,237,0.92)_30%,rgba(251,239,237,0.05)_68%)] dark:bg-[linear-gradient(90deg,#171112_0%,rgba(23,17,18,0.94)_29%,rgba(23,17,18,0.67)_62%,rgba(23,17,18,0.16)_100%)] dark:lg:bg-[linear-gradient(90deg,#171112_0%,rgba(23,17,18,0.93)_29%,rgba(23,17,18,0.24)_70%)]"></div>
 
-            <div class="relative isolate -mx-4 flex min-h-[176px] items-center overflow-hidden bg-[#f8e9e7] px-4 py-5 sm:-mx-6 sm:min-h-[206px] sm:px-6 lg:mx-0 lg:rounded-3xl lg:px-10 dark:bg-[#171112]">
-                <img src="{{ $dealerHeroImage }}" alt="" width="1900" height="633" fetchpriority="high" decoding="async"
-                     class="absolute inset-0 -z-20 h-full w-full object-cover object-right">
-                <div aria-hidden="true" class="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#fbefed_0%,rgba(251,239,237,0.96)_29%,rgba(251,239,237,0.64)_65%,rgba(251,239,237,0.10)_100%)] lg:bg-[linear-gradient(90deg,#fbefed_0%,rgba(251,239,237,0.92)_30%,rgba(251,239,237,0.05)_68%)] dark:bg-[linear-gradient(90deg,#171112_0%,rgba(23,17,18,0.94)_29%,rgba(23,17,18,0.67)_62%,rgba(23,17,18,0.16)_100%)] dark:lg:bg-[linear-gradient(90deg,#171112_0%,rgba(23,17,18,0.93)_29%,rgba(23,17,18,0.24)_70%)]"></div>
+            <div class="mx-auto flex min-h-[196px] max-w-[1536px] flex-col px-4 pb-6 pt-3 sm:min-h-[206px] sm:px-6 lg:px-8 lg:pb-8">
+                <x-breadcrumbs :items="$dealerBreadcrumbItems" tone="warm" class="[&>ol]:min-w-0 [&>ol]:flex-wrap [&>ol]:gap-y-1" />
 
-                <div class="w-full min-w-0 sm:max-w-xl">
+                <div class="mt-3 flex min-w-0 flex-1 flex-col justify-center sm:max-w-xl">
                     <h1 class="break-words text-[1.4rem] font-black leading-tight tracking-tight text-gray-950 min-[360px]:text-[1.7rem] sm:text-4xl lg:text-[2.55rem] dark:text-white">{{ $dealerDisplayName }}</h1>
                     <p class="mt-1 text-xs font-semibold text-gray-700 min-[360px]:text-sm sm:text-base dark:text-gray-200">
                         Parc auto cu <span class="font-bold text-[#a61723] dark:text-red-300">{{ number_format($activeStockCount, 0, ',', '.') }} {{ $stockUnit }} în stoc</span>
                     </p>
-                    <div class="mt-4 flex flex-wrap items-center gap-1.5 text-sm font-bold min-[360px]:gap-2">
-                        @if($hasContact)
-                            <a href="#dealer-location" class="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white bg-white/95 px-3 text-gray-800 shadow-sm transition hover:text-[#C81424] sm:gap-2 sm:px-4 dark:border-white/10 dark:bg-[#272023] dark:text-white dark:hover:text-red-300">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" class="h-4 w-4 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M19 10c0 4.4-7 10-7 10s-7-5.6-7-10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
-                                Locație
-                            </a>
-                        @endif
-                        @if($hasAbout)
-                            <a href="#dealer-about" class="inline-flex min-h-11 items-center rounded-lg px-1.5 text-gray-800 underline-offset-4 hover:underline sm:px-2 dark:text-white">Despre parc</a>
-                        @endif
-                    </div>
+                    @if($heroAddresses)
+                        <ul aria-label="{{ $hasTwoLocations ? 'Adresele parcului auto' : 'Adresa parcului auto' }}" class="mt-3 space-y-1.5 text-sm font-medium leading-snug text-gray-800 sm:text-base dark:text-gray-200">
+                            @foreach($heroAddresses as $address)
+                                <li class="flex items-start gap-2">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" class="mt-0.5 h-4 w-4 shrink-0 text-[#b31826] dark:text-red-300"><path stroke-linecap="round" stroke-linejoin="round" d="M19 10c0 4.4-7 10-7 10s-7-5.6-7-10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                                    <span class="min-w-0 break-words">{{ $address }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
                 </div>
             </div>
         </div>
@@ -185,9 +179,11 @@
 @endsection
 
 @section('content')
-    <section id="dealer-listings" aria-labelledby="dealer-stock-heading" class="min-w-0 scroll-mt-20 md:scroll-mt-24">
+    {{-- Offset the shared main's py-6 before overlapping the hero by 12px or 20px. --}}
+    <section id="dealer-listings" aria-labelledby="dealer-stock-heading"
+             @class(['min-w-0 scroll-mt-20 md:scroll-mt-24', '-mt-9 lg:-mt-11' => $activeStockCount > 0 && !session('success') && !session('error')])>
         @if($activeStockCount > 0)
-            <div class="-mt-3 mb-5 sm:-mt-4 sm:mb-7">
+            <div class="mb-5 sm:mb-7">
                 @include('services.partials.dealer-profile-filters')
             </div>
         @endif

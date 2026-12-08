@@ -243,7 +243,7 @@
             </li>
             @if($accountDealerUrl)
                 <li class="sm:flex-1">
-                    <a href="{{ $accountDealerUrl }}" target="_blank" rel="noopener"
+                    <a href="{{ $accountDealerUrl }}" target="_blank" rel="noopener" data-dealer-public-link
                        class="{{ $accountNavItemClasses }} {{ $accountNavInactiveClasses }}">
                         <svg aria-hidden="true" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 20h16M6.5 20V8.5L12 5l5.5 3.5V20M9 20v-5h6v5M9 10h.01M12 10h.01M15 10h.01" />
@@ -1076,7 +1076,7 @@
                     <h4 class="text-sm font-bold text-gray-900 dark:text-white">Galerie profil parc auto</h4>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Pozele apar pe pagina publică a parcului auto. Poți adăuga maximum 12 imagini.</p>
                     @if(auth()->user()->dealer_public_url)
-                        <a href="{{ auth()->user()->dealer_public_url }}" target="_blank" class="mt-2 inline-flex text-xs font-bold text-[#C81424] hover:text-[#94111B]">
+                        <a href="{{ auth()->user()->dealer_public_url }}" target="_blank" data-dealer-public-link class="mt-2 inline-flex text-xs font-bold text-[#C81424] hover:text-[#94111B]">
                             Vezi pagina publică
                         </a>
                     @endif
@@ -2195,6 +2195,11 @@ async function submitProfileUpdate({ silent = false, includePassword = true } = 
         } else {
             if (payload.primary_location) {
                 primaryDealerLocationPicker?.markSaved(payload.primary_location);
+            }
+            if (data.dealer_public_url) {
+                document.querySelectorAll("[data-dealer-public-link]").forEach(link => {
+                    link.href = data.dealer_public_url;
+                });
             }
             if (Object.hasOwn(payload, "secondary_location")) {
                 secondaryDealerLocationEditor?.markSaved(payload.secondary_location);

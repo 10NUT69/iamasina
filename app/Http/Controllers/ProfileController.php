@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\DealerWorkLocation;
 use App\Models\Locality;
 use App\Models\User;
+use App\Support\SitemapCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -151,6 +152,14 @@ class ProfileController extends Controller
             ]);
         }
 
+        $initializeRouteLocation = $savingDealer && $primarySelection && (!$hasPublicDealerProfile || (
+            !$user->dealer_url_locality_id && $user->dealer_public_path === route('dealers.show', [
+                'countySlug' => 'romania',
+                'citySlug' => 'romania',
+                'dealerSlug' => $user->dealer_route_slug,
+            ], false)
+        ));
+
         // date de bază
         $user->name      = $validated['name'];
         $user->email     = $validated['email'];
@@ -160,8 +169,7 @@ class ProfileController extends Controller
         if ($savingDealer) {
             $user->fill(Arr::only($validated, ['company_name', 'cui', 'phone', 'address']));
 
-            // Existing public profiles keep their original route location.
-            if (!$hasPublicDealerProfile && $primarySelection) {
+            if ($initializeRouteLocation) {
                 $locality = Locality::query()->with('county')->findOrFail($primarySelection['locality_id']);
                 $user->setDealerRouteLocation($locality);
             }
@@ -218,6 +226,9 @@ class ProfileController extends Controller
         }
 
         $user->save();
+        if ($initializeRouteLocation) {
+            $user->getConnection()->afterCommit(fn () => SitemapCache::forgetRecent());
+        }
 
         if ($workLocationsTableExists && $savingDealer) {
             if ($primarySelection) {
@@ -264,6 +275,7 @@ class ProfileController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Profil actualizat cu succes!',
+            'dealer_public_url' => $initializeRouteLocation ? $user->dealer_public_url : null,
         ]);
     }
 
