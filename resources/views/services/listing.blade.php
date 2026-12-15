@@ -24,28 +24,28 @@
         : ($localityName ?: $countyName);
 
     if ($hasBrandModel && $localityName && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare în ' . $localityName;
+        $listingMetaTitle = 'Anunțuri auto – ' . $carLabel . ' de vânzare în ' . $localityName;
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $carLabel . ' de vânzare în ' . $locationLabel . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($hasBrandModel && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare în ' . $countyName;
+        $listingMetaTitle = 'Anunțuri auto – ' . $carLabel . ' de vânzare în ' . $countyName;
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $carLabel . ' de vânzare în județul ' . $countyName . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($hasBrandModel) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare';
+        $listingMetaTitle = 'Anunțuri auto – ' . $carLabel . ' de vânzare';
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $carLabel . ' de vânzare în România. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($brandName && $localityName && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $brandName . ' de vânzare în ' . $localityName;
+        $listingMetaTitle = 'Anunțuri auto – ' . $brandName . ' de vânzare în ' . $localityName;
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $brandName . ' de vânzare în ' . $locationLabel . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($brandName && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $brandName . ' de vânzare în ' . $countyName;
+        $listingMetaTitle = 'Anunțuri auto – ' . $brandName . ' de vânzare în ' . $countyName;
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $brandName . ' de vânzare în județul ' . $countyName . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($brandName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $brandName . ' de vânzare';
+        $listingMetaTitle = 'Anunțuri auto – ' . $brandName . ' de vânzare';
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $brandName . ' de vânzare în România. Modele second hand și noi, de la proprietari și parcuri auto. Filtrează după model, preț și an.';
     } elseif ($localityName && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto în ' . $localityName . ' - Mașini de vânzare';
+        $listingMetaTitle = 'Anunțuri auto în ' . $localityName . ' – Mașini de vânzare';
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini de vânzare în ' . $locationLabel . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($countyName) {
-        $listingMetaTitle = 'Anunțuri auto în ' . $countyName . ' - Mașini de vânzare';
+        $listingMetaTitle = 'Anunțuri auto în ' . $countyName . ' – Mașini de vânzare';
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini de vânzare în județul ' . $countyName . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($budgetLabel) {
         $listingMetaTitle = 'Mașini de vânzare ' . $budgetLabel;
@@ -73,7 +73,7 @@
 
     if ($listingCurrentPage > 1) {
         $pageLabel = 'Pagina ' . $listingCurrentPage;
-        $listingMetaTitle .= ' - ' . $pageLabel;
+        $listingMetaTitle .= ' – ' . $pageLabel;
         $listingMetaDescription .= ' ' . $pageLabel . ' din ' . $listingTotalPages . ' cu anunțuri active.';
     }
     $listingMetaTitle .= ' – iaAuto';
@@ -196,7 +196,7 @@
     ];
 @endphp
 
-@section('title', 'Anunțuri Auto - Anunțuri Auto Second Hand')
+@section('title', 'Anunțuri Auto – Anunțuri Auto Second Hand')
 @section('meta_title', e($listingMetaTitle))
 @section('meta_description', e($listingMetaDescription))
 @section('meta_image', asset('images/social-share.webp'))
@@ -228,7 +228,9 @@
             <div class="mb-3 lg:mb-5">
                 <h1 class="text-2xl font-extrabold leading-tight text-gray-950 dark:text-white" data-listing-heading>{{ $listingHeading['title'] }}</h1>
                 <p class="mt-1 max-w-2xl text-base leading-snug text-gray-700 lg:text-sm lg:text-gray-600 dark:text-gray-300" aria-live="polite" aria-atomic="true">
-                    <strong data-listing-count>{{ $listingHeading['countLabel'] }}</strong> <span data-listing-detail>{{ $listingHeading['detail'] }}</span>
+                    <span data-listing-prefix>{{ $listingHeading['prefix'] }}</span>
+                    <strong data-listing-count>{{ $listingHeading['countLabel'] }}</strong>
+                    <span data-listing-detail>{{ $listingHeading['detail'] }}</span>
                 </p>
             </div>
 
@@ -391,7 +393,7 @@
 
             <div id="listing-actions-bar" class="sticky z-40 -mx-4 mb-4 bg-[#f6f7fb]/95 px-4 py-2.5 shadow-sm ring-1 ring-gray-200/80 backdrop-blur dark:bg-[#121212]/95 dark:ring-gray-800 sm:-mx-6 sm:px-6 lg:static lg:top-auto lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:ring-0 lg:backdrop-blur-0">
                 <div class="listing-actions-row lg:flex lg:items-center lg:justify-between lg:gap-3">
-                    <x-listing-filter-buttons :back-class="$listingActionButtonPassiveClass" :filter-class="$listingActionButtonClass" />
+                    <x-listing-filter-buttons :back-class="$listingActionButtonPassiveClass" :filter-class="$listingActionButtonClass" :active-filter-count="$activeFilterCount" />
                     <button type="button" id="save-search-btn"
                         class="{{ $listingActionButtonClass }} listing-action-button--save-search lg:w-auto lg:px-3 lg:text-sm">
                         <span class="listing-action-label">
@@ -512,8 +514,10 @@
         sort: document.getElementById('sort-select'),
         saveSearch: document.getElementById('save-search-btn'),
         resetBtn: document.getElementById('reset-btn'),
+        filterButton: document.getElementById('open-filters'),
         container: document.getElementById('services-container'),
         heading: document.querySelector('[data-listing-heading]'),
+        headingPrefix: document.querySelector('[data-listing-prefix]'),
         countLabel: document.querySelector('[data-listing-count]'),
         headingDetail: document.querySelector('[data-listing-detail]'),
         loader: document.getElementById('loading-indicator'),
@@ -1296,6 +1300,17 @@
         return parts.length ? parts.join(' ') : 'Căutare auto';
     }
 
+    function updateActiveFilterCount(count) {
+        const button = domElements.filterButton;
+        button.classList.toggle('has-active-filters', count > 0);
+        button.querySelector('.listing-filter-count').textContent = count;
+        if (count > 0) {
+            button.setAttribute('aria-label', `Filtre, ${count} ${count === 1 ? 'filtru activ' : 'filtre active'}`);
+        } else {
+            button.removeAttribute('aria-label');
+        }
+    }
+
     window.checkResetVisibility = function() {
         const btn = domElements.resetBtn;
         if (!btn) return;
@@ -1440,8 +1455,12 @@
             }
 
             if (isNewFilter) {
+                if (Number.isInteger(data.activeFilterCount)) {
+                    updateActiveFilterCount(data.activeFilterCount);
+                }
                 if (data.heading) {
                     domElements.heading.textContent = data.heading.title;
+                    domElements.headingPrefix.textContent = data.heading.prefix;
                     domElements.countLabel.textContent = data.heading.countLabel;
                     domElements.headingDetail.textContent = data.heading.detail;
                 }
@@ -1766,6 +1785,41 @@
         padding-left: 0.4rem;
     }
 
+    #open-filters {
+        transition-property: color, background-color, border-color, box-shadow;
+    }
+
+    .listing-filter-count,
+    #open-filters.has-active-filters svg {
+        display: none;
+    }
+
+    #open-filters.has-active-filters {
+        gap: 3px;
+        padding-inline: 1px;
+        border-color: #C81424;
+        background: #fff4f5;
+        color: #C81424;
+    }
+
+    .dark #open-filters.has-active-filters {
+        background: #2a1013;
+        color: #fecaca;
+    }
+
+    #open-filters.has-active-filters .listing-filter-count {
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #C81424;
+        color: white;
+        font-size: 11px;
+        line-height: 1;
+    }
+
     .listing-action-button--save-search .listing-action-label {
         color: #6b7280;
         display: flex;
@@ -1811,12 +1865,6 @@
             margin-left: -1.5rem;
             padding-right: 1.5rem;
             padding-left: 1.5rem;
-        }
-    }
-
-    @media (min-width: 768px) and (max-width: 1023px) {
-        #listing-actions-bar {
-            top: 56px;
         }
     }
 

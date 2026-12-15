@@ -43,7 +43,7 @@ final class ListingHeading
         return self::BUDGETS[$min . ':' . $max] ?? null;
     }
 
-    /** @return array{title: string, countLabel: string, detail: string} */
+    /** @return array{title: string, prefix: string, countLabel: string, detail: string} */
     public static function make(
         int $total,
         ?string $brand,
@@ -64,20 +64,29 @@ final class ListingHeading
             $title .= ' ' . $budget;
         }
 
+        $carDetail = $car !== '' ? "cu $car " : '';
         if ($total === 0) {
-            return ['title' => $title, 'countLabel' => 'Niciun anunț auto', 'detail' => 'găsit pentru filtrele selectate.'];
+            return [
+                'title' => $title,
+                'prefix' => 'Nu am găsit',
+                'countLabel' => 'niciun anunț auto',
+                'detail' => $carDetail . 'pentru filtrele selectate.',
+            ];
         }
 
         $area = match (true) {
             $locality !== '' => DealerLocation::label($locality, $county),
             $county === 'București' => $county,
             $county !== '' => 'județul ' . $county,
-            default => 'toată România',
+            default => 'România',
         };
         if ($total === 1) {
-            $placeLabel = $place === '' ? 'România' : $area;
-
-            return ['title' => $title, 'countLabel' => '1 anunț auto', 'detail' => "din $placeLabel."];
+            return [
+                'title' => $title,
+                'prefix' => 'Am găsit',
+                'countLabel' => '1 anunț auto',
+                'detail' => $carDetail . "din $area.",
+            ];
         }
 
         $sellers = match ($sellerType) {
@@ -87,11 +96,13 @@ final class ListingHeading
         };
         $remainder = $total % 100;
         $unit = $remainder >= 20 || $remainder === 0 ? 'de anunțuri' : 'anunțuri';
+        $subject = $car ?: 'mașini';
 
         return [
             'title' => $title,
+            'prefix' => 'Am găsit',
             'countLabel' => number_format($total, 0, ',', '.') . " $unit auto",
-            'detail' => "cu mașini second hand și noi de la $sellers din $area.",
+            'detail' => "cu $subject second hand și noi de la $sellers din $area.",
         ];
     }
 }

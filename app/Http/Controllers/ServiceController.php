@@ -110,8 +110,9 @@ class ServiceController extends Controller
         : 0;
 
     $isListingDataRequest = $request->ajax() || (string) $request->input('ajax') === '1';
+    $activeFilterCount = $this->listingFilterCount($request);
     $shouldLoadFilterFacets = $request->boolean('count_only')
-        || ($isListingDataRequest ? $page === 1 : $this->hasListingFilterContext($request));
+        || ($isListingDataRequest ? $page === 1 : $activeFilterCount > 0);
     $filterFacets = $shouldLoadFilterFacets
         ? $this->listingFilterFacets($request, $selectedLocality)
         : null;
@@ -183,7 +184,7 @@ class ServiceController extends Controller
             'loadedCount' => $services->count(),
             'pagination'  => $paginationMeta,
             'facets'      => $filterFacets,
-            ...($heading ? ['heading' => $heading] : []),
+            ...($heading ? ['heading' => $heading, 'activeFilterCount' => $activeFilterCount] : []),
         ]);
     }
 
@@ -215,6 +216,7 @@ class ServiceController extends Controller
         'currentLocality' => $currentLocality,
         'budgetLabel'     => $budgetLabel,
         'listingHeading'  => $heading,
+        'activeFilterCount' => $activeFilterCount,
 
         'brands'          => $brands,
         'bodies'          => $bodies,
@@ -1125,46 +1127,31 @@ public function indexAutoPath(
         ];
     }
 
-    private function hasListingFilterContext(Request $request): bool
+    private function listingFilterCount(Request $request): int
     {
-        if (
-            $request->filled('seller_type')
-            && in_array($request->input('seller_type'), ['individual', 'dealer'], true)
-        ) {
-            return true;
-        }
+        $count = in_array($request->input('seller_type'), ['individual', 'dealer'], true) ? 1 : 0;
 
+        // Each range counts once, including when both bounds or legacy aliases are present.
         foreach ([
-            'search',
-            'county_id',
-            'county',
-            'locality_id',
-            'category_id',
-            'category',
-            'brand_id',
-            'brand',
-            'model_id',
-            'model',
-            'caroserie_id',
-            'combustibil_id',
-            'cutie_viteze_id',
-            'year_min',
-            'year_max',
-            'an_min',
-            'an_max',
-            'km_min',
-            'km_max',
-            'price_min',
-            'price_max',
-            'pret_min',
-            'pret_max',
-        ] as $filter) {
-            if ($request->filled($filter)) {
-                return true;
+            ['search'],
+            ['county_id', 'county'],
+            ['locality_id'],
+            ['category_id', 'category'],
+            ['brand_id', 'brand'],
+            ['model_id', 'model'],
+            ['caroserie_id'],
+            ['combustibil_id'],
+            ['cutie_viteze_id'],
+            ['year_min', 'year_max', 'an_min', 'an_max'],
+            ['km_min', 'km_max'],
+            ['price_min', 'price_max', 'pret_min', 'pret_max'],
+        ] as $keys) {
+            if ($request->anyFilled($keys)) {
+                $count++;
             }
         }
 
-        return false;
+        return $count;
     }
 
     private function withFavoriteStateForCurrentUser($query)
