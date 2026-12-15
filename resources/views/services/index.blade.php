@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Anunțuri Auto Second Hand & Noi - Mașini de Vânzare')
-@section('meta_title', 'Anunțuri auto, mașini de vânzare second hand și noi | iaAuto')
-@section('meta_description', 'Cauți o mașină? Pe iaAuto găsești mașini de vânzare second hand și noi de la proprietari și parcuri auto din România. Adaugă anunțul tău complet gratuit!')
+@section('meta_title', 'Anunțuri auto, mașini de vânzare second hand și noi – iaAuto')
+@section('meta_description', 'Anunțuri auto cu mașini de vânzare second hand și noi de la proprietari și parcuri auto. Găsește mașina dorită sau adaugă un anunț auto gratuit pe iaAuto!')
 @section('meta_image', asset('images/social-share.webp'))
 @section('head')
     <link rel="preload" as="image" href="{{ asset('images/homepage-hero-car.webp') }}" fetchpriority="high" media="(prefers-color-scheme: light), (prefers-color-scheme: no-preference)">

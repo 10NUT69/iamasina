@@ -51,38 +51,39 @@
         $budgetLabel = $listingBudgetLabels[$priceMin . ':' . $priceMax] ?? null;
     }
 
-    $listingHeading = $budgetLabel ? 'Mașini de vânzare ' . $budgetLabel : 'Autoturisme de vânzare';
+    $listingBaseHeading = 'Mașini de vânzare';
+    $listingHeading = $budgetLabel ? $listingBaseHeading . ' ' . $budgetLabel : $listingBaseHeading;
 
     if ($hasBrandModel && $localityName && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare în ' . $localityName . ' | iaAuto';
+        $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare în ' . $localityName;
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $carLabel . ' de vânzare în ' . $locationLabel . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($hasBrandModel && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare în ' . $countyName . ' | iaAuto';
+        $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare în ' . $countyName;
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $carLabel . ' de vânzare în județul ' . $countyName . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($hasBrandModel) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare | iaAuto';
+        $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare';
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $carLabel . ' de vânzare în România. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($brandName && $localityName && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $brandName . ' de vânzare în ' . $localityName . ' | iaAuto';
+        $listingMetaTitle = 'Anunțuri auto - ' . $brandName . ' de vânzare în ' . $localityName;
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $brandName . ' de vânzare în ' . $locationLabel . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($brandName && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $brandName . ' de vânzare în ' . $countyName . ' | iaAuto';
+        $listingMetaTitle = 'Anunțuri auto - ' . $brandName . ' de vânzare în ' . $countyName;
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $brandName . ' de vânzare în județul ' . $countyName . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($brandName) {
-        $listingMetaTitle = 'Anunțuri auto - ' . $brandName . ' de vânzare | iaAuto';
+        $listingMetaTitle = 'Anunțuri auto - ' . $brandName . ' de vânzare';
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $brandName . ' de vânzare în România. Modele second hand și noi, de la proprietari și parcuri auto. Filtrează după model, preț și an.';
     } elseif ($localityName && $countyName) {
-        $listingMetaTitle = 'Anunțuri auto în ' . $localityName . ' - Mașini de vânzare | iaAuto';
+        $listingMetaTitle = 'Anunțuri auto în ' . $localityName . ' - Mașini de vânzare';
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini de vânzare în ' . $locationLabel . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($countyName) {
-        $listingMetaTitle = 'Anunțuri auto în ' . $countyName . ' - Mașini de vânzare | iaAuto';
+        $listingMetaTitle = 'Anunțuri auto în ' . $countyName . ' - Mașini de vânzare';
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini de vânzare în județul ' . $countyName . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($budgetLabel) {
-        $listingMetaTitle = $listingHeading . ' | iaAuto';
+        $listingMetaTitle = $listingHeading;
         $listingMetaDescription = 'Vezi anunțuri cu mașini de vânzare ' . $budgetLabel . ' în România, de la proprietari și parcuri auto.';
     } else {
-        $listingMetaTitle = 'Anunțuri auto - Mașini de vânzare second hand | iaAuto';
-        $listingMetaDescription = 'Cauți o mașină? Vezi anunțuri auto cu mașini de vânzare second hand și noi din România. Filtrează după marcă, model, preț, an și kilometri.';
+        $listingMetaTitle = 'Mașini de vânzare în România – Anunțuri auto';
+        $listingMetaDescription = 'Cauți mașini de vânzare? Vezi anunțuri auto de la proprietari și parcuri auto din România. Filtrează după marcă, model, preț, an și kilometraj.';
     }
 
     $listingTotalCount = isset($totalCount)
@@ -103,11 +104,10 @@
 
     if ($listingCurrentPage > 1) {
         $pageLabel = 'Pagina ' . $listingCurrentPage;
-        $listingMetaTitle = str_contains($listingMetaTitle, ' | iaAuto')
-            ? str_replace(' | iaAuto', ' - ' . $pageLabel . ' | iaAuto', $listingMetaTitle)
-            : $listingMetaTitle . ' - ' . $pageLabel;
+        $listingMetaTitle .= ' - ' . $pageLabel;
         $listingMetaDescription .= ' ' . $pageLabel . ' din ' . $listingTotalPages . ' cu anunțuri active.';
     }
+    $listingMetaTitle .= ' – iaAuto';
 
     $autoListingUrl = static fn (...$segments): string => url('/' . implode('/', array_merge(
         ['anunturi-auto-de-vanzare'],
@@ -249,17 +249,17 @@
 
 @section('content')
 <div class="listing-page-shell w-full pt-3.5 pb-12 lg:pt-2.5">
-    <div class="mb-3 hidden lg:block">
+    <div class="mb-3">
         <x-breadcrumbs :items="$visualBreadcrumbItems" data-listing-breadcrumb class="max-w-full" />
     </div>
 
     <div class="flex flex-col gap-0 lg:flex-row lg:gap-6">
         {{-- Sidebar filtre (desktop) --}}
         <aside class="lg:w-[340px] lg:shrink-0">
-            <div class="hidden lg:block mb-5">
-                <p class="text-2xl font-extrabold leading-tight text-gray-950 dark:text-white" data-listing-heading>{{ $listingHeading }}</p>
-                <p class="mt-1 text-sm leading-snug text-gray-600 dark:text-gray-300">
-                    Autoturisme de vânzare - Găsește mașina potrivită pentru tine
+            <div class="mb-3 lg:mb-5">
+                <h1 class="text-2xl font-extrabold leading-tight text-gray-950 dark:text-white" data-listing-heading>{{ $listingHeading }}</h1>
+                <p class="mt-1 max-w-2xl text-base leading-snug text-gray-700 lg:text-sm lg:text-gray-600 dark:text-gray-300">
+                    Anunțuri auto cu mașini second hand și noi din toată România.
                 </p>
             </div>
 
@@ -414,15 +414,6 @@
         </aside>
 
         <div class="min-w-0 flex-1">
-            <div class="listing-mobile-heading lg:hidden mb-3">
-                <x-breadcrumbs :items="$visualBreadcrumbItems" data-listing-breadcrumb />
-
-                <h1 class="mt-3 text-2xl font-extrabold leading-tight text-gray-950 dark:text-white" data-listing-heading>{{ $listingHeading }}</h1>
-                <p class="mt-1 max-w-2xl text-base leading-snug text-gray-700 dark:text-gray-300">
-                    Autoturisme de vânzare - Găsește mașina potrivită pentru tine
-                </p>
-            </div>
-
             @php
                 $listingActionButtonBaseClass = 'listing-action-button inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-md border border-gray-300 bg-white px-2 text-[13px] font-bold text-gray-800 shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C81424]/20 dark:border-[#333333] dark:bg-[#202024] dark:text-gray-100';
                 $listingActionButtonClass = $listingActionButtonBaseClass . ' listing-action-button--interactive';
@@ -1265,7 +1256,8 @@
             && [...searchParams.keys()].every((key) => ['pret_min', 'pret_max', 'page'].includes(key));
         const priceKey = `${searchParams.get('pret_min') || ''}:${searchParams.get('pret_max') || ''}`;
         const budgetLabel = priceOnly ? budgetLabels[priceKey] : null;
-        const heading = budgetLabel ? `Mașini de vânzare ${budgetLabel}` : 'Autoturisme de vânzare';
+        const baseHeading = @json($listingBaseHeading);
+        const heading = budgetLabel ? `${baseHeading} ${budgetLabel}` : baseHeading;
 
         document.querySelectorAll('[data-listing-heading]').forEach((element) => {
             element.textContent = heading;
