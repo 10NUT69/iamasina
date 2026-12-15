@@ -31,8 +31,8 @@
     }
 @endphp
 
-@section('meta_title', 'Publică Anunțuri Auto Gratuite – Vinde Mașina Fără Taxe | iaAuto')
-@section('meta_description', "Publică anunțuri auto gratuite și nelimitate pe iaAuto.ro. Fără cont obligatoriu, până la {$maxPhotos} de poze și publicare în 2 minute. Vinde mașina rapid, fără comisioane!")
+@section('meta_title', 'Anunțuri Auto Gratuite – Publică anunț gratuit – iaAuto')
+@section('meta_description', "Anunțuri Auto Gratuite. Ai o mașină de vânzare? Publică anunț gratuit în 2 minute, fără cont obligatoriu și încarcă până la {$maxPhotos} de imagini.")
 @section('og_url', $publishCanonical)
 @section('social_title', 'Publică Anunțuri Auto Gratuite – Anunțuri Nelimitate | iaAuto')
 @section('social_description', "Ai o mașină de vânzare? Publică gratuit în 2 minute, fără cont obligatoriu și încarcă până la {$maxPhotos} de imagini.")
@@ -54,10 +54,10 @@
     <div class="flex flex-col md:flex-row justify-between items-end mb-8 gap-4">
         <div>
             <h1 class="text-2xl md:text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">
-                Publică anunțuri auto gratuite
+                Anunțuri auto gratuite – Publică anunț
             </h1>
             <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">
-                Anunțuri nelimitate, fără cont obligatoriu. Completezi 3 pași simpli și publici mașina în 1-2 minute.
+                Anunțuri auto gratuite și nelimitate, fără cont obligatoriu. Completezi 3 pași simpli și publici mașina în 1-2 minute.
             </p>
         </div>
         

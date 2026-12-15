@@ -82,8 +82,8 @@
             {{-- 1. LOGO --}}
             <a href="{{ route('services.index') }}" class="flex items-center shrink-0 gap-1 group decoration-0">
                 <picture>
-                    <source media="(max-width: 639px)" srcset="{{ asset('images/iaauto-logo-nav-mobile.svg') }}?v=modern-20260511g">
-                    <img src="{{ asset('images/iaauto-logo-nav.svg') }}?v=modern-20260511c"
+                    <source media="(max-width: 639px)" srcset="{{ asset('images/iaauto-logo-nav-mobile.svg') }}?v=modern-20261215c">
+                    <img src="{{ asset('images/iaauto-logo-nav.svg') }}?v=modern-20261215c"
                          alt="iaAuto"
                          width="240"
                          height="64"
@@ -237,12 +237,12 @@
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                 <div class="text-center md:text-left space-y-1">
                     <a href="{{ route('services.index') }}" class="inline-flex justify-center md:justify-start">
-                        <img src="{{ asset('images/iaauto-logo.svg') }}?v=modern-20260511c"
+                        <img src="{{ asset('images/iaauto-logo.svg') }}?v=modern-20261215c"
                              alt="iaAuto"
                              width="240"
                              height="64"
                              class="h-8 w-[120px] object-contain dark:hidden">
-                        <img src="{{ asset('images/iaauto-logo-nav.svg') }}?v=modern-20260511c"
+                        <img src="{{ asset('images/iaauto-logo-nav.svg') }}?v=modern-20261215c"
                              alt="iaAuto"
                              width="240"
                              height="64"
