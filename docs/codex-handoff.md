@@ -26,6 +26,10 @@ Use this file to keep Codex context synchronized between machines. Commit and pu
 
 ## Latest Changes
 
+- 2026-12-15 — Added a shared `ListingHeading` formatter for the listings H1 and subtitle on full page loads and first-page AJAX results. It uses the existing result total, brand, model, county, locality, seller type and predefined budget filters. The subtitle emphasizes the count and handles Romanian singular, plural and empty results. Mobile count previews leave the displayed heading alone until filters are applied. The SEO title and description output are unchanged.
+
+  Verified 17 matching HTML/AJAX cases in Laravel with PHP 8.3 and in-memory SQLite, nine count forms, pagination, infinite scroll and count-only responses. Compared 19 titles and descriptions with the previous Git version. Node 22 exercised 19 filter transitions and out-of-order responses with a simulated DOM. PHP lint and `git diff --check` passed. Browser layout and production verification remain pending. Deploy the new support class, controller and Blade view together. No migration, environment change or frontend rebuild is needed.
+
 - 2026-12-15 — Applied the approved 154-character homepage description and the general listings title, description, H1 and subtitle. Both pages use ` – iaAuto` in SEO titles. Listings append the suffix after any page number. Existing brand, model, location and budget rules remain in place. Desktop and mobile now share a single visible H1 and breadcrumb. The budget heading uses the same base text on initial render and after filter changes.
 
   Verified 12 Laravel HTTP renders with PHP 8.3, PDO SQLite, simulated queries and filter fixtures, including titles, descriptions, social tags, listing schema, H1, subtitle and pagination. Seven Node checks covered live heading changes and resets. PHP lint, Node 22 Vite build and `git diff --check` passed. Deploy rebuilt Vite assets for the responsive styles. Browser layout and production checks remain pending. No migration or environment change is required.

@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Notifications\ServicePublishedConfirmation;
 use App\Services\TemporaryServiceImages;
 use App\Support\DealerLocation;
+use App\Support\ListingHeading;
 use App\Support\RomanianLocalityNames;
 use App\Support\ServiceImageStorage;
 use App\Support\ServiceShowHeading;
@@ -141,6 +142,34 @@ class ServiceController extends Controller
         ? []
         : $this->listingPaginationMeta($request, $page, $totalCount, $perPageListing);
 
+    $heading = null;
+    if (!$isListingDataRequest || (!$isHomepage && $page === 1)) {
+        $currentBrand = $this->selectedBrandForFilters($request);
+        $currentModel = $this->selectedModelForFilters($request);
+
+        if (!$currentBrand && $currentModel) {
+            $currentBrand = CarBrand::query()
+                ->select('id', 'name', 'slug', 'is_popular')
+                ->find($currentModel->car_brand_id);
+        }
+
+        $currentCounty = $this->selectedCountyForFilters($request, $selectedLocality);
+        $currentLocality = $request->attributes->get('currentLocality') ?: $selectedLocality;
+        $budgetLabel = ListingHeading::budgetLabel($request);
+
+        if (!$isHomepage) {
+            $heading = ListingHeading::make(
+                $totalCount,
+                $currentBrand?->name,
+                $currentModel?->name,
+                $currentCounty?->name,
+                $currentLocality?->name,
+                $budgetLabel,
+                $request->string('seller_type')->toString(),
+            );
+        }
+    }
+
     if ($isListingDataRequest) {
         $cardsView = $request->routeIs('services.index')
             ? 'services.partials.service_cards_home'
@@ -154,19 +183,9 @@ class ServiceController extends Controller
             'loadedCount' => $services->count(),
             'pagination'  => $paginationMeta,
             'facets'      => $filterFacets,
+            ...($heading ? ['heading' => $heading] : []),
         ]);
     }
-
-    $currentBrand = $this->selectedBrandForFilters($request);
-    $currentModel = $this->selectedModelForFilters($request);
-
-    if (!$currentBrand && $currentModel) {
-        $currentBrand = CarBrand::query()
-            ->select('id', 'name', 'slug', 'is_popular')
-            ->find($currentModel->car_brand_id);
-    }
-
-    $currentCounty = $this->selectedCountyForFilters($request, $selectedLocality);
 
     // Datele mari ale filtrelor auto sunt incarcate lazy prin AJAX.
     $brands = $currentBrand ? collect([$currentBrand]) : collect();
@@ -193,7 +212,9 @@ class ServiceController extends Controller
         'categories'      => $categories,
         'currentCategory' => $request->attributes->get('currentCategory'),
         'currentCounty'   => $currentCounty,
-        'currentLocality' => $request->attributes->get('currentLocality') ?: $selectedLocality,
+        'currentLocality' => $currentLocality,
+        'budgetLabel'     => $budgetLabel,
+        'listingHeading'  => $heading,
 
         'brands'          => $brands,
         'bodies'          => $bodies,

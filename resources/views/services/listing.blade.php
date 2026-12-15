@@ -23,37 +23,6 @@
         ? $localityName . ', ' . $countyName
         : ($localityName ?: $countyName);
 
-    $listingBudgetLabels = [
-        ':1000' => 'până la 1.000 €',
-        ':2000' => 'până la 2.000 €',
-        ':3000' => 'până la 3.000 €',
-        ':4000' => 'până la 4.000 €',
-        ':5000' => 'până la 5.000 €',
-        ':7000' => 'până la 7.000 €',
-        ':10000' => 'până la 10.000 €',
-        ':15000' => 'până la 15.000 €',
-        ':20000' => 'până la 20.000 €',
-        ':25000' => 'până la 25.000 €',
-        '3000:5000' => 'între 3.000 € și 5.000 €',
-        '5000:10000' => 'între 5.000 € și 10.000 €',
-        '10000:15000' => 'între 10.000 € și 15.000 €',
-        '15000:20000' => 'între 15.000 € și 20.000 €',
-        '20000:' => 'peste 20.000 €',
-    ];
-    $listingQuery = request()->query();
-    $priceMin = $listingQuery['pret_min'] ?? '';
-    $priceMax = $listingQuery['pret_max'] ?? '';
-    $budgetLabel = null;
-
-    if (request()->routeIs('cars.index')
-        && array_diff_key($listingQuery, ['pret_min' => true, 'pret_max' => true, 'page' => true]) === []
-        && is_string($priceMin) && is_string($priceMax)) {
-        $budgetLabel = $listingBudgetLabels[$priceMin . ':' . $priceMax] ?? null;
-    }
-
-    $listingBaseHeading = 'Mașini de vânzare';
-    $listingHeading = $budgetLabel ? $listingBaseHeading . ' ' . $budgetLabel : $listingBaseHeading;
-
     if ($hasBrandModel && $localityName && $countyName) {
         $listingMetaTitle = 'Anunțuri auto - ' . $carLabel . ' de vânzare în ' . $localityName;
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini ' . $carLabel . ' de vânzare în ' . $locationLabel . '. Modele second hand și noi, de la proprietari și parcuri auto.';
@@ -79,7 +48,7 @@
         $listingMetaTitle = 'Anunțuri auto în ' . $countyName . ' - Mașini de vânzare';
         $listingMetaDescription = 'Vezi anunțuri auto cu mașini de vânzare în județul ' . $countyName . '. Modele second hand și noi, de la proprietari și parcuri auto.';
     } elseif ($budgetLabel) {
-        $listingMetaTitle = $listingHeading;
+        $listingMetaTitle = 'Mașini de vânzare ' . $budgetLabel;
         $listingMetaDescription = 'Vezi anunțuri cu mașini de vânzare ' . $budgetLabel . ' în România, de la proprietari și parcuri auto.';
     } else {
         $listingMetaTitle = 'Mașini de vânzare în România – Anunțuri auto';
@@ -257,9 +226,9 @@
         {{-- Sidebar filtre (desktop) --}}
         <aside class="lg:w-[340px] lg:shrink-0">
             <div class="mb-3 lg:mb-5">
-                <h1 class="text-2xl font-extrabold leading-tight text-gray-950 dark:text-white" data-listing-heading>{{ $listingHeading }}</h1>
-                <p class="mt-1 max-w-2xl text-base leading-snug text-gray-700 lg:text-sm lg:text-gray-600 dark:text-gray-300">
-                    Anunțuri auto cu mașini second hand și noi din toată România.
+                <h1 class="text-2xl font-extrabold leading-tight text-gray-950 dark:text-white" data-listing-heading>{{ $listingHeading['title'] }}</h1>
+                <p class="mt-1 max-w-2xl text-base leading-snug text-gray-700 lg:text-sm lg:text-gray-600 dark:text-gray-300" aria-live="polite" aria-atomic="true">
+                    <strong data-listing-count>{{ $listingHeading['countLabel'] }}</strong> <span data-listing-detail>{{ $listingHeading['detail'] }}</span>
                 </p>
             </div>
 
@@ -544,6 +513,9 @@
         saveSearch: document.getElementById('save-search-btn'),
         resetBtn: document.getElementById('reset-btn'),
         container: document.getElementById('services-container'),
+        heading: document.querySelector('[data-listing-heading]'),
+        countLabel: document.querySelector('[data-listing-count]'),
+        headingDetail: document.querySelector('[data-listing-detail]'),
         loader: document.getElementById('loading-indicator'),
         trigger: document.getElementById('load-more-trigger'),
         vehicleType: document.getElementById('vehicle-type'),
@@ -1249,19 +1221,6 @@
         if (url !== window.location.href) {
             window.history[replace ? 'replaceState' : 'pushState']({ listingUrl: url }, '', url);
         }
-
-        const { pathname, searchParams } = new URL(url);
-        const budgetLabels = @json($listingBudgetLabels);
-        const priceOnly = pathname === new URL(autoListingPath()).pathname
-            && [...searchParams.keys()].every((key) => ['pret_min', 'pret_max', 'page'].includes(key));
-        const priceKey = `${searchParams.get('pret_min') || ''}:${searchParams.get('pret_max') || ''}`;
-        const budgetLabel = priceOnly ? budgetLabels[priceKey] : null;
-        const baseHeading = @json($listingBaseHeading);
-        const heading = budgetLabel ? `${baseHeading} ${budgetLabel}` : baseHeading;
-
-        document.querySelectorAll('[data-listing-heading]').forEach((element) => {
-            element.textContent = heading;
-        });
     }
 
     function applyListingFilters({ replace = false, scroll = true } = {}) {
@@ -1481,6 +1440,11 @@
             }
 
             if (isNewFilter) {
+                if (data.heading) {
+                    domElements.heading.textContent = data.heading.title;
+                    domElements.countLabel.textContent = data.heading.countLabel;
+                    domElements.headingDetail.textContent = data.heading.detail;
+                }
                 if (domElements.container) {
                     domElements.container.innerHTML = data.html;
                     domElements.container.style.opacity = '1';
