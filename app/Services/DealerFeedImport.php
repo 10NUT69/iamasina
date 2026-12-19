@@ -72,10 +72,9 @@ class DealerFeedImport
             }
 
             $report = $this->simulation->run($source, includePlan: true, lockAds: true, downloaded: $downloaded);
-            $counts = $report['change_counts'];
             $stock = $report['tracked_stock'];
             if ($report['blocked'] || (($stock >= 4 || $source->isWordPressUniversal())
-                && ($counts['missing'] + $counts['withdrawn']) * 2 > $stock)) {
+                && $report['unavailable_stock'] * 2 > $stock)) {
                 return;
             }
             $this->modelMapping->record($source, $report['model_mappings']);
@@ -94,7 +93,7 @@ class DealerFeedImport
                     'automatic' => true,
                 ],
             ]);
-            $run->sync_summary = $counts;
+            $run->sync_summary = $report['change_counts'];
             $this->apply($source, $run, $report);
         });
     }
@@ -119,8 +118,8 @@ class DealerFeedImport
             $key = DealerFeedListing::externalKey($row['id']);
             $listing = $row['listing'];
             $service = $listing?->service;
-            $missingTransition = in_array($row['action'], ['reactivated', 'withdrawn', 'trashed_missing'], true)
-                && $listing?->awaitingMissingCleanup();
+            $missingTransition = in_array($row['action'], ['reactivated', 'trashed_missing'], true)
+                && $listing?->awaitingFeedCleanup();
             if ($listing && (! $service || ($service->trashed() && ! $missingTransition) || $service->user_id !== $source->dealer_id)) {
                 throw new DealerFeedException('Un anunț asociat s-a schimbat. Repetă simularea.');
             }
@@ -165,10 +164,17 @@ class DealerFeedImport
 
     private function applyExisting(DealerFeedListing $listing, Service $service, array $row, DealerFeedSource $source, DealerFeedRun $run): void
     {
-        if ($row['action'] === 'deactivated_missing') {
-            $service->forceFill(['status' => Service::STATUS_DEACTIVATED, 'images' => $service->images ?? []])->save();
+        if (in_array($row['action'], ['deactivated_missing', 'withdrawn'], true)) {
+            $service->forceFill([
+                'status' => Service::STATUS_DEACTIVATED,
+                'is_active' => false,
+                'images' => $service->images ?? [],
+            ])->save();
             $service->delete();
-            $listing->forceFill(['feed_missing_since' => $service->deleted_at])->save();
+            $listing->forceFill([
+                'feed_withdrawn' => $row['action'] === 'withdrawn',
+                'feed_missing_since' => $service->deleted_at,
+            ])->save();
 
             return;
         }
@@ -177,20 +183,8 @@ class DealerFeedImport
             $images = $service->images;
             $service->forceFill(['status' => 'expired', 'is_active' => false, 'images' => null])->save();
             $service->delete();
-            $listing->forceFill(['feed_missing_since' => null])->save();
+            $listing->forceFill(['feed_withdrawn' => false, 'feed_missing_since' => null])->save();
             DB::afterCommit(fn () => ServiceImageStorage::deleteServiceImages($images));
-
-            return;
-        }
-
-        if ($row['action'] === 'withdrawn') {
-            $service->forceFill(['status' => 'expired', 'is_active' => false]);
-            if ($service->trashed()) {
-                $service->restore();
-            } else {
-                $service->save();
-            }
-            $listing->forceFill(['feed_withdrawn' => true, 'feed_missing_since' => null])->save();
 
             return;
         }

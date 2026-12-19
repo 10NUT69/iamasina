@@ -38,7 +38,8 @@ class DealerFeedListing extends Model
         return $this->belongsTo(Service::class)->withTrashed();
     }
 
-    public function awaitingMissingCleanup(): bool
+    // Both a missing ID and an explicit withdrawal use the same five-day timer.
+    public function awaitingFeedCleanup(): bool
     {
         $service = $this->service;
 

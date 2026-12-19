@@ -2162,8 +2162,9 @@ private function saveGalleryDraft(Request $request, Service $service, array $val
                 ->update(['is_current' => false]);
 
             DealerFeedListing::query()->where('service_id', $service->id)
-                ->whereNotNull('feed_missing_since')->update(['feed_missing_since' => null]);
+                ->whereNotNull('feed_missing_since')->update(['feed_missing_since' => null, 'feed_withdrawn' => false]);
             $service->status = 'active';
+            $service->is_active = true;
             $service->restore();
             $service->save();
         });

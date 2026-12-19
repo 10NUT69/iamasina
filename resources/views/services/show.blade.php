@@ -6,6 +6,7 @@
     $siteBrand = 'iaAuto';
     $isDeleted = $service->trashed();
     $isDeactivated = $isDeleted && $service->status === \App\Models\Service::STATUS_DEACTIVATED;
+    $isInTrash = $isDeleted && !$isDeactivated;
 
     // --- DEALER DETECT ---
     $sellerUser = $service->user;
@@ -79,7 +80,7 @@
 
     // --- IMAGINI ---
     $images = [];
-    if (!$isDeleted || $isDeactivated) {
+    if (!$isInTrash) {
         $images = is_string($service->images) ? json_decode($service->images, true) : ($service->images ?? []);
     }
     $images = is_array($images) ? array_values(array_filter($images)) : [];
@@ -110,7 +111,9 @@
     $schemaImageUrls = $fullImageUrls;
 
     // fallback dacă nu sunt imagini (nu crăpăm swiper/mozaic)
-    if (empty($fullImageUrls) && $service->main_image_url) {
+    if ($isInTrash) {
+        $fullImageUrls = [asset('images/defaults/anunt-indisponibil.webp')];
+    } elseif (empty($fullImageUrls) && $service->main_image_url) {
         $fullImageUrls = [$service->main_image_url];
     }
     if (empty($fullImageUrls)) {
@@ -168,6 +171,9 @@
     }
 
     $imageAlt = $service->image_alt;
+    $galleryAlt = static fn (int $number) => $isInTrash
+        ? 'Această mașină nu mai este disponibilă.'
+        : $imageAlt . ' - poza ' . $number;
 
     $seoSpecs = [];
     if ($seoPrice) {
@@ -602,7 +608,7 @@
                                 data-gallery-index="{{ $index }}"
                                 data-gallery-src="{{ $url }}"
                                 class="max-h-full max-w-full object-contain select-none" 
-                                alt="{{ $imageAlt }} - poza {{ $loop->iteration }}"
+                                alt="{{ $galleryAlt($loop->iteration) }}"
                                 style="-webkit-user-drag: none; -webkit-touch-callout: none;" 
                                 draggable="false"
                                 loading="lazy"
@@ -664,7 +670,7 @@
                                         @if($index < 2) src="{{ $url }}" @else data-gallery-src="{{ $url }}" @endif
                                         data-gallery-image
                                         data-gallery-index="{{ $index }}"
-                                        alt="{{ $imageAlt }} - poza {{ $index + 1 }}"
+                                        alt="{{ $galleryAlt($index + 1) }}"
                                         class="w-full h-full object-cover object-center"
                                         loading="{{ $index === 0 ? 'eager' : 'lazy' }}"
                                         decoding="async"
@@ -674,7 +680,7 @@
                         </div>
                         
                         {{-- Counter --}}
-                        <div class="absolute bottom-3 right-3 bg-black/60 text-white text-xs font-bold px-2.5 py-1 rounded-md z-10 backdrop-blur-sm pointer-events-none">
+                        <div class="absolute {{ $isInTrash ? 'top-3' : 'bottom-3' }} right-3 bg-black/60 text-white text-xs font-bold px-2.5 py-1 rounded-md z-10 backdrop-blur-sm pointer-events-none">
                             📷 <span class="mobile-counter">1</span> / {{ count($fullImageUrls) }}
                         </div>
 
@@ -687,8 +693,8 @@
                 {{-- Desktop: Mozaic 1+2 --}}
                 <div class="hidden md:grid grid-cols-4 grid-rows-2 gap-2 h-[480px] cursor-pointer">
                     @if(isset($fullImageUrls[0]))
-                        <div class="col-span-3 row-span-2 relative overflow-hidden group" onclick="openGallery(0)">
-                            <img src="{{ $fullImageUrls[0] }}" alt="{{ $imageAlt }} - poza 1" class="w-full h-full object-cover object-center transition duration-500 group-hover:scale-105" loading="eager" decoding="async" fetchpriority="high">
+                        <div class="{{ $isInTrash ? 'col-span-full bg-gray-100' : 'col-span-3' }} row-span-2 relative overflow-hidden group" onclick="openGallery(0)">
+                            <img src="{{ $fullImageUrls[0] }}" alt="{{ $galleryAlt(1) }}" class="w-full h-full {{ $isInTrash ? 'object-contain' : 'object-cover' }} object-center transition duration-500 group-hover:scale-105" loading="eager" decoding="async" fetchpriority="high">
                             <div class="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition"></div>
                         </div>
                     @endif

@@ -54,7 +54,8 @@ class DealerFeedSimulation
             'change_counts' => array_fill_keys(['new', 'updated', 'withdrawn', 'reactivated', 'unchanged', 'skipped', 'missing', 'galleries', 'deactivated_missing', 'trashed_missing'], 0),
             'missing' => [],
             'tracked_stock' => $linked->filter(fn ($listing) => $listing->service?->user_id === $source->dealer_id
-                && ($this->isActive($listing->service) || $listing->awaitingMissingCleanup()))->count(),
+                && ($this->isActive($listing->service) || $listing->awaitingFeedCleanup()))->count(),
+            'unavailable_stock' => 0,
             'locations' => [],
             'branches' => [],
             'issues' => [],
@@ -84,7 +85,7 @@ class DealerFeedSimulation
                 $seen[$key] = true;
                 $listing = $linked->get($key);
                 $service = $listing?->service;
-                $awaitingCleanup = $listing?->awaitingMissingCleanup() ?? false;
+                $awaitingCleanup = $listing?->awaitingFeedCleanup() ?? false;
                 $returningFromFeed = $automatic && $awaitingCleanup;
                 $availability = $this->changes->availability($entry['status']);
                 if ($listing && $service?->user_id !== $source->dealer_id) {
@@ -93,19 +94,26 @@ class DealerFeedSimulation
                     $errors[] = 'O probă pentru acest ID este încă în curs.';
                 } elseif ($service?->trashed() && ! $returningFromFeed) {
                     $action = 'skipped';
-                    $warnings[] = $awaitingCleanup ? 'Anunțul este dezactivat deoarece lipsește din feed.' : 'Anunțul este dezactivat sau în Coș.';
+                    $warnings[] = $awaitingCleanup ? 'Anunț dezactivat de feed. Revenirea și mutarea în Coș se verifică automat.' : 'Anunțul este dezactivat sau în Coș.';
                 } elseif ($service && ! $returningFromFeed && ! $this->isActive($service)
                     && ! ($service->status === 'pending' && $service->published_at === null)
                     && ! ($listing->feed_withdrawn && $service->status === 'expired')) {
                     $action = 'skipped';
                     $warnings[] = 'Anunțul este dezactivat sau respins.';
                 } elseif ($availability === 'withdrawn') {
-                    $action = $service?->status === 'active' || $returningFromFeed
-                        ? 'withdrawn' : ($listing?->feed_withdrawn ? 'unchanged' : 'skipped');
+                    if ($returningFromFeed || $this->isActive($service)) {
+                        // Include repeated withdrawals in the mass-drop check, even on cleanup day.
+                        $result['unavailable_stock']++;
+                        $action = $this->unavailableAction($listing, missing: false);
+                    } else {
+                        $action = $listing?->feed_withdrawn ? 'unchanged' : 'skipped';
+                    }
                     if ($action === 'skipped') {
                         $warnings[] = 'Anunțul este indisponibil în feed.';
                     }
-                } elseif ($listing?->feed_withdrawn && $availability !== 'active') {
+                } elseif ($availability !== 'active'
+                    && ($listing?->feed_withdrawn || ($returningFromFeed && $entry['status'] !== ''))) {
+                    // A feed without a status column can signal a return by ID alone.
                     $action = 'unchanged';
                 }
 
@@ -184,7 +192,7 @@ class DealerFeedSimulation
 
         foreach ($linked as $key => $listing) {
             $active = $this->isActive($listing->service);
-            $awaitingCleanup = $listing->awaitingMissingCleanup();
+            $awaitingCleanup = $listing->awaitingFeedCleanup();
             if (isset($seen[$key]) || (! $active && ! $awaitingCleanup) || $listing->service->user_id !== $source->dealer_id
                 || $listing->import_status !== 'published') {
                 continue;
@@ -192,12 +200,17 @@ class DealerFeedSimulation
 
             $id = $listing->external_id;
             $result['missing'][] = ['id' => $id, 'title' => $listing->service->title];
-            if ($automatic && ($active || $listing->feed_missing_since->addDays(DealerFeedListing::MISSING_GRACE_DAYS)->lte(now()))) {
-                $action = $active ? 'deactivated_missing' : 'trashed_missing';
-                $result['change_counts'][$action]++;
-                if ($includePlan) {
-                    $plan[] = compact('id', 'listing', 'action');
-                }
+            $result['unavailable_stock']++;
+            if (! $automatic) {
+                continue;
+            }
+            $action = $this->unavailableAction($listing, missing: true);
+            if ($action === 'unchanged') {
+                continue;
+            }
+            $result['change_counts'][$action]++;
+            if ($includePlan) {
+                $plan[] = compact('id', 'listing', 'action');
             }
         }
         $result['change_counts']['missing'] = count($result['missing']);
@@ -208,6 +221,17 @@ class DealerFeedSimulation
         }
 
         return $result;
+    }
+
+    private function unavailableAction(DealerFeedListing $listing, bool $missing): string
+    {
+        if (! $listing->awaitingFeedCleanup()) {
+            return $missing ? 'deactivated_missing' : 'withdrawn';
+        }
+
+        $deadline = $listing->feed_missing_since->addDays(DealerFeedListing::MISSING_GRACE_DAYS);
+
+        return $deadline->lte(now()) ? 'trashed_missing' : 'unchanged';
     }
 
     private function isActive(?Service $service): bool

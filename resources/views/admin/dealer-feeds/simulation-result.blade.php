@@ -26,7 +26,7 @@
                         @foreach ($report['changes'] as $change)
                             <li>
                                 <strong>ID {{ $change['id'] }} · {{ $change['title'] }}</strong>
-                                @if ($change['action'] === 'withdrawn') · Se retrage conform statusului din feed @endif
+                                @if ($change['action'] === 'withdrawn') · Se dezactivează deoarece apare ca indisponibil în feed @endif
                                 @if ($change['action'] === 'reactivated') · Se reactivează conform statusului din feed @endif
                                 @if ($change['details']) · {{ implode(' · ', $change['details']) }} @endif
                             </li>
@@ -37,13 +37,15 @@
             @if ($report['missing'])
                 <details class="text-slate-700">
                     <summary class="cursor-pointer font-semibold">Anunțuri care lipsesc din feed</summary>
-                    <p>Sincronizarea automată verifică absențele, dezactivează anunțurile eligibile și le mută în Coș după 5 zile de absență confirmată.</p>
                     <ul class="mt-2 space-y-1">
                         @foreach ($report['missing'] as $missing)
                             <li>ID {{ $missing['id'] }} · {{ $missing['title'] }}</li>
                         @endforeach
                     </ul>
                 </details>
+            @endif
+            @if ($report['missing'] || $report['change_counts']['withdrawn'])
+                <p>Sincronizarea automată dezactivează anunțurile lipsă sau indisponibile și le reactivează dacă revin în stoc. După 5 zile, dacă o sincronizare validă confirmă că lipsesc sau sunt încă indisponibile, le mută în Coș și le șterge fotografiile.</p>
             @endif
         @endif
         @if ($report['locations'] || $report['branches'])

@@ -169,8 +169,8 @@ return [
     ],
     'brand_aliases' => ['kgm' => 'KG Mobility'],
     'listing_statuses' => [
-        'active' => ['active', 'activ', 'available', 'disponibil', 'instock'],
-        'withdrawn' => ['sold', 'vandut', 'vanduta', 'unavailable', 'indisponibil', 'indisponibila', 'outofstock'],
+        'active' => ['active', 'activ', 'activa', 'available', 'disponibil', 'disponibila', 'instock', 'instoc'],
+        'withdrawn' => ['sold', 'vandut', 'vanduta', 'unavailable', 'indisponibil', 'indisponibila', 'outofstock', 'inactive', 'inactiv', 'inactiva'],
     ],
     'model_aliases' => [
         'audi' => ['a4limuzina' => 'A4', 'a5sportback' => 'A5'],

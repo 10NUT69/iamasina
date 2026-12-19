@@ -30,7 +30,7 @@ class DealerFeedChanges
         $candidate = clone $service;
         $candidate->fill($attributes)->forceFill(['city' => $attributes['city']]);
         $dirty = $candidate->getDirty();
-        $action = $listing->feed_withdrawn || $listing->awaitingMissingCleanup()
+        $action = $listing->feed_withdrawn || $listing->awaitingFeedCleanup()
             ? 'reactivated' : ($dirty || $newGallery ? 'updated' : 'unchanged');
         $details = [];
         if (array_key_exists('price_value', $dirty) || array_key_exists('currency', $dirty)) {
