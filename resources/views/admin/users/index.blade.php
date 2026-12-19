@@ -317,11 +317,13 @@
                                                             <div class="min-w-0">
                                                                 <div class="flex flex-wrap items-center gap-2">
                                                                     <a href="{{ $service->public_url }}" target="_blank"
-                                                                       class="text-sm font-bold text-slate-800 hover:text-blue-600 {{ $service->trashed() ? 'line-through text-slate-400' : '' }}">
+                                                                       class="text-sm font-bold text-slate-800 hover:text-blue-600 {{ $service->trashed() && !$service->isDeactivated() ? 'line-through text-slate-400' : '' }}">
                                                                         {{ $service->title }}
                                                                     </a>
 
-                                                                    @if($service->trashed())
+                                                                    @if($service->isDeactivated())
+                                                                        <span class="px-2 py-1 rounded text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200">DEZACTIVAT</span>
+                                                                    @elseif($service->trashed())
                                                                         <span class="px-2 py-1 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">ȘTERS</span>
                                                                     @elseif($service->status === 'active')
                                                                         <span class="px-2 py-1 rounded text-[10px] font-bold bg-green-100 text-green-700 border border-green-200">ACTIV</span>
@@ -346,14 +348,9 @@
                                                                     <i class="fas fa-pen"></i>
                                                                 </a>
 
-                                                                @if(!$service->trashed())
-                                                                    <button type="button"
-                                                                            onclick="toggleAdminService({{ $service->id }})"
-                                                                            class="p-2 border rounded-lg hover:bg-slate-50 text-slate-500"
-                                                                            title="Activează / dezactivează">
-                                                                        <i class="fas {{ $service->status === 'active' ? 'fa-pause' : 'fa-play' }}"></i>
-                                                                    </button>
+                                                                @include('admin.services.status-button')
 
+                                                                @if(!$service->trashed() || $service->isDeactivated())
                                                                     <button type="button"
                                                                             onclick="softDeleteAdminService({{ $service->id }})"
                                                                             class="p-2 border border-orange-200 text-orange-500 rounded-lg hover:bg-orange-50"
@@ -424,7 +421,6 @@
     const loginAsUrlTemplate = '{{ route("admin.login-as", ":id") }}';
     const deleteUrlTemplate = '{{ route("admin.users.destroy", ":id") }}';
     const dealerTierUrlTemplate = '{{ route("admin.users.dealer-tier", ":id") }}';
-    const serviceToggleUrlTemplate = '{{ route("admin.services.toggle", ":id") }}';
     const serviceDeleteUrlTemplate = '{{ route("admin.services.destroy", ":id") }}';
 
     document.querySelectorAll('[data-dealer-tier-select]').forEach(select => {
@@ -463,14 +459,8 @@
         }
     }
 
-    function toggleAdminService(id) {
-        const form = document.getElementById('serviceToggleForm');
-        form.action = serviceToggleUrlTemplate.replace(':id', id);
-        form.submit();
-    }
-
     function softDeleteAdminService(id) {
-        if (confirm('Muți acest anunț în coș?')) {
+        if (confirm('Muți acest anunț în Coș? Fotografiile lui vor fi șterse definitiv.')) {
             const form = document.getElementById('serviceSoftDeleteForm');
             form.action = serviceDeleteUrlTemplate.replace(':id', id);
             form.submit();

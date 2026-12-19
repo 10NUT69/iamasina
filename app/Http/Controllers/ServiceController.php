@@ -1957,10 +1957,13 @@ private function ensureCurrentServiceModelInCarData(array &$carData, Service $se
         $service->{$field} = $request->boolean($field);
     }
 
+    $accountTab = ! $service->trashed() && $service->status === 'active' && $service->is_active
+        ? 'anunturi' : 'dezactivate';
+
     if (isset($validated['gallery_revision'])) {
         $processing = $this->saveGalleryDraft($request, $service, $validated, $temporaryImages);
 
-        return redirect('/contul-meu?tab=' . ($service->trashed() ? 'dezactivate' : 'anunturi'))
+        return redirect('/contul-meu?tab=' . $accountTab)
             ->with('success', $processing
                 ? 'Modificările au fost salvate. Galeria actuală rămâne vizibilă până când toate pozele noi sunt procesate.'
                 : 'Anunțul a fost actualizat.');
@@ -1973,8 +1976,6 @@ private function ensureCurrentServiceModelInCarData(array &$carData, Service $se
         throw ValidationException::withMessages(['gallery_order' => 'Formularul de editare a fost actualizat. Reîncarcă pagina și alege din nou pozele.']);
     }
     $service->save();
-
-    $accountTab = $service->trashed() ? 'dezactivate' : 'anunturi';
 
     return redirect('/contul-meu?tab=' . $accountTab)
         ->with('success', $service->trashed()
@@ -2122,13 +2123,7 @@ private function saveGalleryDraft(Request $request, Service $service, array $val
             ]);
             $feedback->save();
 
-            $service->status = Service::STATUS_DEACTIVATED;
-            if ($service->images === null) {
-                // Păstrăm anunțul în tabul Dezactivate chiar și când nu avea fotografii.
-                $service->images = [];
-            }
-            $service->save();
-            $service->delete();
+            $service->deactivateListing();
 
             return $feedback;
         });
@@ -2155,18 +2150,7 @@ private function saveGalleryDraft(Request $request, Service $service, array $val
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // Păstrăm singurul rând al anunțului și excluderea manuală,
-            // dar răspunsul nu mai intră în statistici cât timp este activ.
-            ServiceDeactivationFeedback::query()
-                ->where('service_id', $service->id)
-                ->update(['is_current' => false]);
-
-            DealerFeedListing::query()->where('service_id', $service->id)
-                ->whereNotNull('feed_missing_since')->update(['feed_missing_since' => null, 'feed_withdrawn' => false]);
-            $service->status = 'active';
-            $service->is_active = true;
-            $service->restore();
-            $service->save();
+            $service->reactivateListing();
         });
 
         if ($request->expectsJson() || $request->ajax()) {
@@ -2237,11 +2221,16 @@ private function saveGalleryDraft(Request $request, Service $service, array $val
     // ==========================================
     public function renew(Request $request, $id)
     {
-        // Soft-deleted/deactivated listings are intentionally excluded here.
-        $service             = Service::where('id', $id)->where('user_id', auth()->id())->firstOrFail();
-        $service->status     = 'active';
-        $service->created_at = now();
-        Service::withoutTimestamps(fn () => $service->save());
+        DB::transaction(function () use ($id) {
+            $service = Service::activeForAccount()
+                ->whereKey($id)
+                ->where('user_id', auth()->id())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $service->created_at = now();
+            Service::withoutTimestamps(fn () => $service->save());
+        });
 
         if ($request->expectsJson()) {
             return response()->json([

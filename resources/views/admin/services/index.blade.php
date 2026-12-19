@@ -101,7 +101,8 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100 bg-white">
                         @forelse($services as $service)
-                            <tr class="group hover:bg-slate-50/80 transition-colors {{ $service->trashed() ? 'bg-red-50/60' : '' }}">
+                            @php($inTrash = $service->trashed() && !$service->isDeactivated())
+                            <tr class="group hover:bg-slate-50/80 transition-colors {{ $inTrash ? 'bg-red-50/60' : '' }}">
                                 
                                 <td class="p-4 text-center">
                                     <input type="checkbox" class="rowCheck rounded border-slate-300 text-blue-600 w-4 h-4 cursor-pointer" value="{{ $service->id }}">
@@ -113,7 +114,7 @@
                                             <img src="{{ $service->main_image_url }}" class="w-full h-full object-cover {{ $service->trashed() ? 'grayscale' : '' }}">
                                         </div>
                                         <div>
-                                            <a href="{{ $service->public_url }}" target="_blank" class="text-sm font-bold text-slate-800 hover:text-blue-600 block leading-tight {{ $service->trashed() ? 'line-through text-slate-400' : '' }}">
+                                            <a href="{{ $service->public_url }}" target="_blank" class="text-sm font-bold text-slate-800 hover:text-blue-600 block leading-tight {{ $inTrash ? 'line-through text-slate-400' : '' }}">
                                                 {{ $service->title }}
                                             </a>
                                             <span class="text-xs text-slate-500">{{ $service->category->name ?? '-' }} | {{ $service->county->name ?? '-' }}</span>
@@ -128,7 +129,7 @@
                                 </td>
 
                                 <td class="p-4">
-                                    @if($service->trashed() && $service->status === \App\Models\Service::STATUS_DEACTIVATED)
+                                    @if($service->isDeactivated())
                                         <span class="px-2 py-1 rounded text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200">DEZACTIVAT</span>
                                     @elseif($service->trashed())
                                         <span class="px-2 py-1 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">ȘTERS</span>
@@ -148,13 +149,9 @@
                                             <i class="fas fa-pen"></i>
                                         </a>
 
-                                        @if(!$service->trashed())
-                                            {{-- Toggle --}}
-                                            <button type="button" onclick="toggleService({{ $service->id }})" 
-                                                    class="p-2 border rounded-lg hover:bg-slate-50 text-slate-500" title="Activează/Dezactivează">
-                                                <i class="fas {{ $service->status === 'active' ? 'fa-pause' : 'fa-play' }}"></i>
-                                            </button>
+                                        @include('admin.services.status-button')
 
+                                        @if(!$inTrash)
                                             {{-- Soft Delete (Coș) --}}
                                             <button type="button" onclick="deleteSoft({{ $service->id }})"
                                                     class="p-2 border border-orange-200 text-orange-500 rounded-lg hover:bg-orange-50" title="Mută în Coș">
@@ -184,7 +181,7 @@
 </div>
 
 {{-- HIDDEN FORMS FOR INDIVIDUAL ACTIONS --}}
-<form id="toggleForm" method="POST" style="display:none"> @csrf </form>
+<form id="serviceToggleForm" method="POST" style="display:none"> @csrf </form>
 <form id="softDeleteForm" method="POST" style="display:none"> @csrf @method('DELETE') </form>
 <form id="forceDeleteForm" method="POST" style="display:none"> @csrf @method('DELETE') <input type="hidden" name="force" value="1"> </form>
 
@@ -207,6 +204,10 @@
         if(selected.length === 0) { alert('Selectează cel puțin un anunț!'); return false; }
         if(!action) { alert('Alege o acțiune!'); return false; }
 
+        if (action === 'soft_delete' && !confirm('Muți anunțurile selectate în Coș? Fotografiile lor vor fi șterse definitiv.')) {
+            return false;
+        }
+
         if(action === 'force_delete') {
             if(!confirm('⚠️ ATENȚIE!\nȘtergerea este DEFINITIVĂ.\nContinuăm?')) return false;
         }
@@ -216,17 +217,10 @@
     }
 
     // 3. INDIVIDUAL ACTIONS
-    const toggleUrl = '{{ route("admin.services.toggle", ":id") }}';
     const deleteUrl = '{{ route("admin.services.destroy", ":id") }}';
 
-    function toggleService(id) {
-        const f = document.getElementById('toggleForm');
-        f.action = toggleUrl.replace(':id', id);
-        f.submit();
-    }
-
     function deleteSoft(id) {
-        if(confirm('Muți în coș (Soft Delete)?')) {
+        if(confirm('Muți acest anunț în Coș? Fotografiile lui vor fi șterse definitiv.')) {
             const f = document.getElementById('softDeleteForm');
             f.action = deleteUrl.replace(':id', id);
             f.submit();

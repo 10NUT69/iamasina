@@ -151,6 +151,53 @@ class Service extends Model
         });
     }
 
+    public function isDeactivated(): bool
+    {
+        return $this->trashed() && $this->status === self::STATUS_DEACTIVATED && $this->images !== null;
+    }
+
+    public function scopeActiveForAccount(Builder $query): Builder
+    {
+        return $query->withoutTrashed()->where('status', 'active')->where('is_active', true);
+    }
+
+    public function scopeInactiveForAccount(Builder $query): Builder
+    {
+        return $query->withTrashed()->where(function (Builder $states) {
+            $states->where(function (Builder $deactivated) {
+                $deactivated->whereNotNull('deleted_at')
+                    ->where('status', self::STATUS_DEACTIVATED)
+                    ->whereNotNull('images');
+            })->orWhere(function (Builder $inactive) {
+                $inactive->whereNull('deleted_at')
+                    ->where(fn (Builder $flags) => $flags->where('status', '!=', 'active')->orWhere('is_active', false));
+            });
+        });
+    }
+
+    // Tranziții manuale pe anunțul blocat în tranzacția apelantului.
+    public function deactivateListing(): void
+    {
+        $this->status = self::STATUS_DEACTIVATED;
+        // Tabul Dezactivate folosește [] pentru anunțurile fără fotografii.
+        $this->images ??= [];
+        $this->save();
+        $this->delete();
+    }
+
+    public function reactivateListing(): void
+    {
+        // Păstrăm răspunsul și excluderea manuală, dar îl scoatem din statistici.
+        $this->deactivationFeedback()->update(['is_current' => false]);
+        DealerFeedListing::query()->where('service_id', $this->id)
+            ->whereNotNull('feed_missing_since')->update(['feed_missing_since' => null, 'feed_withdrawn' => false]);
+
+        $this->status = 'active';
+        $this->is_active = true;
+        $this->restore();
+        $this->save();
+    }
+
     public function scopePublishedToday(Builder $query): Builder
     {
         $today = now();

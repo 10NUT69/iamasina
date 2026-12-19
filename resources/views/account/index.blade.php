@@ -260,48 +260,47 @@
     @if(in_array($accountTab, ['anunturi', 'dezactivate'], true))
 
         @php
-            $isDeactivatedTab = $accountTab === 'dezactivate';
-            $myServicesQuery = \App\Models\Service::withTrashed()
-                ->where('user_id', auth()->id());
-
-            if ($isDeactivatedTab) {
-                $myServicesQuery
-                    ->onlyTrashed()
-                    ->where('status', \App\Models\Service::STATUS_DEACTIVATED)
-                    ->whereNotNull('images')
-                    ->orderBy('deleted_at', 'desc');
-            } else {
-                $myServicesQuery
-                    ->whereNull('deleted_at')
-                    ->orderBy('created_at', 'desc');
-            }
-
-            $myServices = $myServicesQuery->get();
+            $isInactiveTab = $accountTab === 'dezactivate';
+            $myServicesQuery = \App\Models\Service::where('user_id', auth()->id());
+            $myServices = $isInactiveTab
+                ? $myServicesQuery->inactiveForAccount()->orderByRaw('COALESCE(deleted_at, updated_at) DESC')->get()
+                : $myServicesQuery->activeForAccount()->latest()->get();
         @endphp
 
         @if($myServices->isEmpty())
             <div class="text-center py-16 bg-gray-50 dark:bg-[#1E1E1E] rounded-2xl border border-dashed border-gray-300 dark:border-[#333333]">
                 <p class="text-gray-600 dark:text-gray-400 text-lg">
-                    {{ $isDeactivatedTab ? 'Nu ai anunțuri inactive.' : 'Nu ai publicat niciun anunț încă.' }}
+                    {{ $isInactiveTab ? 'Nu ai anunțuri inactive.' : 'Nu ai anunțuri active.' }}
                 </p>
             </div>
         @else
 
         <div id="myServicesList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             @foreach($myServices as $service)
+            @php
+                $isDeactivated = $service->isDeactivated();
+                $hasPublicPage = !$isInactiveTab || $isDeactivated;
+                $statusLabel = match (true) {
+                    !$isInactiveTab => 'Activ',
+                    $isDeactivated => 'Dezactivat',
+                    $service->status === 'pending' => 'În așteptare',
+                    $service->status === 'expired' => 'Expirat',
+                    $service->status === 'rejected' => 'Respins',
+                    default => 'Inactiv',
+                };
+            @endphp
             <div class="bg-white dark:bg-[#1E1E1E] rounded-2xl shadow-sm border border-gray-200 dark:border-[#333333]
                         overflow-hidden hover:shadow-lg transition-all duration-300 group"
                  id="service-{{ $service->id }}">
 
-                {{-- 🔥 MODIFICAT AICI: Link SEO Friendly --}}
-                <a href="{{ $service->public_url }}" class="block relative overflow-hidden">
+                <a href="{{ $hasPublicPage ? $service->public_url : route('services.edit', $service->id) }}" class="block relative overflow-hidden">
                     <img src="{{ $service->main_image_url }}"
                          class="w-full h-48 object-cover transition-transform duration-500 group-hover:scale-105"
                          alt="{{ $service->title }}">
 
                     <span class="absolute top-2 right-2 px-2 py-1 text-xs font-bold rounded-md shadow-sm
-                        {{ $service->status === 'active' ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-300' : 'bg-gray-100 text-gray-600 dark:bg-[#333333] dark:text-gray-300' }}">
-                        {{ $isDeactivatedTab ? 'Dezactivat' : ucfirst($service->status ?? 'Activ') }}
+                        {{ !$isInactiveTab ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-300' : 'bg-gray-100 text-gray-600 dark:bg-[#333333] dark:text-gray-300' }}">
+                        {{ $statusLabel }}
                     </span>
                 </a>
 
@@ -329,8 +328,8 @@
                         <span>{{ $service->created_at->format('d.m.Y') }}</span>
                     </div>
 
-                    <div class="grid grid-cols-3 gap-2">
-                        @if($isDeactivatedTab)
+                    <div class="grid {{ $hasPublicPage ? 'grid-cols-3 gap-2' : '' }}">
+                        @if($isDeactivated)
                             <button type="button"
                                     data-id="{{ $service->id }}"
                                     data-url="{{ route('services.activate', $service->id) }}"
@@ -342,7 +341,7 @@
                                 </svg>
                                 <span>Activează</span>
                             </button>
-                        @else
+                        @elseif(!$isInactiveTab)
                             <button type="button"
                                     data-id="{{ $service->id }}"
                                     data-url="{{ route('services.renew', $service->id) }}"
@@ -360,7 +359,7 @@
                             Editare
                         </a>
 
-                        @if(!$isDeactivatedTab && $service->status === 'active')
+                        @if(!$isInactiveTab)
                             <button type="button"
                                     data-id="{{ $service->id }}"
                                     data-url="{{ route('services.deactivate', $service->id) }}"
@@ -370,7 +369,7 @@
                             </button>
                         @endif
 
-                        @if($isDeactivatedTab)
+                        @if($isDeactivated)
                             <button type="button"
                                     data-id="{{ $service->id }}"
                                     data-url="{{ route('services.destroy', $service->id) }}"
@@ -381,6 +380,7 @@
                         @endif
                     </div>
 
+                    @if($hasPublicPage)
                     <div class="mt-2 grid grid-cols-3 gap-2">
                         <button type="button"
         data-url="{{ $service->public_url }}"
@@ -414,6 +414,7 @@
                             <span class="hidden sm:inline">Copiază</span>
                         </button>
                     </div>
+                    @endif
                 </div>
             </div>
             @endforeach
@@ -1467,7 +1468,8 @@ function refreshService(btn) {
     .then(async res => {
         const data = await res.json().catch(() => ({}));
 
-        if (res.ok && (data.status === "success" || data.success)) {
+        // Anunțul putea fi dezactivat după deschiderea paginii.
+        if (res.status === 404 || (res.ok && (data.status === "success" || data.success))) {
             window.location.reload();
             return;
         }

@@ -111,7 +111,8 @@
     $schemaImageUrls = $fullImageUrls;
 
     // fallback dacă nu sunt imagini (nu crăpăm swiper/mozaic)
-    if ($isInTrash) {
+    $useUnavailableImage = $isInTrash || ($isDeactivated && empty($fullImageUrls));
+    if ($useUnavailableImage) {
         $fullImageUrls = [asset('images/defaults/anunt-indisponibil.webp')];
     } elseif (empty($fullImageUrls) && $service->main_image_url) {
         $fullImageUrls = [$service->main_image_url];
@@ -171,7 +172,7 @@
     }
 
     $imageAlt = $service->image_alt;
-    $galleryAlt = static fn (int $number) => $isInTrash
+    $galleryAlt = static fn (int $number) => $useUnavailableImage
         ? 'Această mașină nu mai este disponibilă.'
         : $imageAlt . ' - poza ' . $number;
 
@@ -485,6 +486,46 @@
 @vite('resources/js/service-show.js')
 
 <style>
+    @if($isDeactivated)
+    .deactivated-gallery {
+        position: relative;
+        display: block;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        background: #f3f4f6;
+        cursor: zoom-in;
+        container-type: inline-size;
+    }
+    @media (min-width: 768px) {
+        .deactivated-gallery { height: 480px; aspect-ratio: auto; }
+    }
+    .deactivated-gallery__photo {
+        filter: grayscale(100%);
+        background: #777;
+    }
+    .deactivated-gallery__message {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: clamp(8px, 2cqw, 16px);
+        padding: 5%;
+        background: linear-gradient(transparent, rgb(0 0 0 / 24%) 40% 60%, transparent), rgb(0 0 0 / 38%);
+        color: white;
+        text-align: center;
+        text-wrap: balance;
+        text-shadow: 0 2px 6px rgb(0 0 0 / 45%);
+    }
+    .deactivated-gallery__message strong {
+        font-size: clamp(20px, 5.6cqw, 40px);
+        line-height: 1.15;
+    }
+    .deactivated-gallery__message span {
+        font-size: clamp(14px, 3.7cqw, 18px);
+        line-height: 1.4;
+    }
+    @endif
     /* Swiper Zoom Container Styling */
     .swiper-slide { display: flex; align-items: center; justify-content: center; overflow: hidden; }
     .swiper-zoom-container { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
@@ -583,7 +624,7 @@
 <div id="gallery-lightbox" class="fixed inset-0 bg-black hidden flex-col transition-opacity duration-300 opacity-0" style="z-index: 2147483640;" role="dialog" aria-modal="true">
 
     {{-- Counter (Top Left) --}}
-    <div class="absolute top-28 left-6 pointer-events-none" style="z-index: 2147483647;">
+    <div @class(['absolute top-28 left-6 pointer-events-none', 'hidden' => $isDeactivated]) style="z-index: 2147483647;">
         <span class="text-white font-medium text-sm tracking-wide bg-black/60 px-4 py-1.5 rounded-full backdrop-blur-md border border-white/10 shadow-lg">
             <span id="lb-current">1</span> / {{ count($fullImageUrls) }}
         </span>
@@ -660,6 +701,19 @@
             {{-- GALERIE MOZAIC (Desktop) / SLIDER (Mobil) --}}
             <div class="rounded-2xl overflow-hidden shadow-sm bg-white dark:bg-[#1E1E1E] relative select-none border border-gray-100 dark:border-[#333]">
 
+                @if($isDeactivated)
+                    <button type="button" class="deactivated-gallery" onclick="openGallery(0)" aria-haspopup="dialog">
+                        <img src="{{ $fullImageUrls[0] }}" alt="{{ $galleryAlt(1) }}"
+                             @class(['w-full h-full object-contain', 'deactivated-gallery__photo' => !$useUnavailableImage])
+                             fetchpriority="high">
+                        @unless($useUnavailableImage)
+                            <span class="deactivated-gallery__message">
+                                <strong>Această mașină <br>nu mai este disponibilă</strong>
+                                <span>Descoperă mai jos alte mașini care te-ar putea interesa.</span>
+                            </span>
+                        @endunless
+                    </button>
+                @else
                 {{-- Mobile: Slider Simplu --}}
                 <div class="block md:hidden relative group">
                     <div class="swiper mobile-hero-swiper aspect-[4/3] bg-gray-100 dark:bg-black">
@@ -719,6 +773,7 @@
                         </div>
                     @endif
                 </div>
+                @endif
             </div>
 
             {{-- SOCIAL SHARE BUTTONS --}}
@@ -1297,6 +1352,7 @@
         loadGalleryImage(1);
         loadGalleryImageWhenIdle(2);
 
+        @unless($isDeactivated)
         // 1. Mobile Inline Slider (Actualizat cu Navigare)
         const mobileSwiper = new Swiper('.mobile-hero-swiper', {
             loop: true,
@@ -1316,6 +1372,7 @@
             }
         });
 
+        @endunless
         // 2. Lightbox & Zoom Logic
         const lightbox = document.getElementById('gallery-lightbox');
         let lightboxSwiperInstance = null;

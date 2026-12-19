@@ -4,14 +4,15 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\DealerFeedListing;
 use App\Models\DealerFeedSource;
 use App\Models\Service;
 use App\Services\IndexNowService;
 use App\Support\ServiceImageStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AdminServiceController extends Controller
 {
@@ -46,7 +47,9 @@ class AdminServiceController extends Controller
         // Filtrare Status
         if ($request->filled('status')) {
             if ($request->status === 'trashed') {
-                $query->onlyTrashed();
+                $query->onlyTrashed()->where(function ($query) {
+                    $query->where('status', '!=', Service::STATUS_DEACTIVATED)->orWhereNull('images');
+                });
             } elseif ($request->status === 'active') {
                 $query->where('status', 'active')->whereNull('deleted_at');
             } elseif ($request->status === 'deactivated') {
@@ -152,8 +155,6 @@ class AdminServiceController extends Controller
     // ==========================================================
     public function update(Request $request, $id)
     {
-        $service = Service::withTrashed()->findOrFail($id);
-
         $data = $request->validate([
             'title'       => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:10000'],
@@ -164,21 +165,23 @@ class AdminServiceController extends Controller
             'phone'       => ['nullable', 'string', 'max:30'],
             'email'       => ['nullable', 'email', 'max:120'],
             'status'      => ['required', 'in:active,pending,expired,rejected,deactivated'],
+            'original_status' => ['sometimes', 'string'],
         ]);
 
-        $service->title       = $data['title'];
-        $service->description = $data['description'];
-        $service->category_id = $data['category_id'];
-        $service->price_value = $data['price_value'];
-        $service->price_type  = $data['price_type'];
-        $service->currency    = $data['currency'];
-        $service->phone       = $data['phone'];
-        $service->email       = $data['email'];
-        $service->status      = $data['status'];
-        if (Schema::hasColumn('services', 'is_active')) {
-            $service->is_active = $data['status'] === 'active';
-        }
-        $service->save();
+        DB::transaction(function () use ($id, $data) {
+            $service = Service::withTrashed()->lockForUpdate()->findOrFail($id);
+            $status = $data['status'];
+            if (isset($data['original_status']) && $data['original_status'] !== $service->status) {
+                throw ValidationException::withMessages(['status' => 'Starea anunțului s-a schimbat. Reîncarcă pagina.']);
+            }
+            unset($data['status'], $data['original_status']);
+            $service->fill($data);
+            if ($status === $service->status) {
+                $service->save();
+            } elseif (! $this->changeStatus($service, $status)) {
+                throw ValidationException::withMessages(['status' => 'Această schimbare de stare nu este disponibilă.']);
+            }
+        });
 
         return back()->with('success', 'Anuntul a fost actualizat.');
     }
@@ -213,7 +216,7 @@ class AdminServiceController extends Controller
 
         ServiceImageStorage::deleteImageFiles($imageName);
 
-        $service->images = count($images) ? $images : null;
+        $service->images = $images ?: ($service->isDeactivated() ? [] : null);
         $service->save();
 
         return back()->with('success', 'Imagine stearsa.');
@@ -233,37 +236,29 @@ class AdminServiceController extends Controller
 
         $ids = explode(',', $rawIds);
 
+        if (in_array($action, ['activate', 'deactivate'], true)) {
+            $status = $action === 'activate' ? 'active' : Service::STATUS_DEACTIVATED;
+            $count = DB::transaction(function () use ($ids, $status) {
+                $services = Service::withTrashed()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+                $changed = 0;
+                foreach ($services as $service) {
+                    if ($this->changeStatus($service, $status)) {
+                        $changed++;
+                    }
+                }
+
+                return $changed;
+            });
+
+            return back()->with('success', "Anunțuri actualizate: {$count}.");
+        }
+
         // Luăm TOATE serviciile (inclusiv cele șterse)
         $services = Service::withTrashed()->whereIn('id', $ids)->get();
         $count = 0;
 
         foreach ($services as $service) {
             switch ($action) {
-                
-                // A. DEZACTIVEAZĂ (Doar status)
-                case 'deactivate':
-                    if (!$service->trashed()) {
-                        $service->status = 'pending';
-                        if (Schema::hasColumn('services', 'is_active')) {
-                            $service->is_active = 0;
-                        }
-                        $service->save();
-                        $count++;
-                    }
-                    break;
-
-                // B. ACTIVEAZĂ
-                case 'activate':
-                    if (!$service->trashed()) {
-                        $service->status = 'active';
-                        if (Schema::hasColumn('services', 'is_active')) {
-                            $service->is_active = 1;
-                        }
-                        $service->save();
-                        $count++;
-                    }
-                    break;
-
                 // C. SOFT DELETE (Mută în Coș + Șterge Poze)
                 case 'soft_delete':
                     if ($this->moveToTrash($service)) {
@@ -294,14 +289,16 @@ class AdminServiceController extends Controller
         $force = $request->has('force') && $request->force == '1';
 
         // CAZ: FORCE DELETE (Definitiv)
-        if ($force || $service->trashed()) {
+        if ($force) {
             $this->deleteImages($service);
             $service->forceDelete();
             return back()->with('success', 'Anunț șters DEFINITIV.');
         }
 
         // CAZ: SOFT DELETE (Coș)
-        $this->moveToTrash($service);
+        if (! $this->moveToTrash($service)) {
+            return back()->with('error', 'Anunțul nu mai poate fi mutat în coș. Reîncarcă pagina.');
+        }
 
         return back()->with('success', 'Anunț mutat în coș.');
     }
@@ -343,19 +340,50 @@ class AdminServiceController extends Controller
     // ==========================================================
     // 4. TOGGLE INDIVIDUAL
     // ==========================================================
-    public function toggle($id)
+    public function toggle(Request $request, $id)
     {
-        $service = Service::findOrFail($id);
-        $isActive = $service->status === 'active';
-        $service->status = $isActive ? 'pending' : 'active';
+        $input = $request->validate(['target_status' => ['sometimes', 'in:active,deactivated']]);
+        $changed = DB::transaction(function () use ($id, $input) {
+            $service = Service::withTrashed()->lockForUpdate()->findOrFail($id);
+            $status = $input['target_status'] ?? ($service->status === 'active' ? Service::STATUS_DEACTIVATED : 'active');
 
-        if (Schema::hasColumn('services', 'is_active')) {
-            $service->is_active = !$isActive;
+            return $this->changeStatus($service, $status);
+        });
+
+        return $changed
+            ? back()->with('success', 'Status actualizat.')
+            : back()->with('error', 'Starea anunțului nu permite această acțiune. Reîncarcă pagina.');
+    }
+
+    private function changeStatus(Service $service, string $status): bool
+    {
+        if ($status === $service->status) {
+            return false;
         }
 
-        $service->save();
+        if ($service->trashed()) {
+            if (! $service->isDeactivated() || $status !== 'active') {
+                return false;
+            }
+            $service->reactivateListing();
 
-        return back()->with('success', 'Status actualizat.');
+            return true;
+        }
+
+        if ($status === Service::STATUS_DEACTIVATED) {
+            if ($service->status !== 'active') {
+                return false;
+            }
+            $service->deactivateListing();
+
+            return true;
+        }
+
+        // Păstrăm schimbările de status existente pentru anunțurile neșterse.
+        $service->status = $status;
+        $service->is_active = $status === 'active';
+
+        return $service->save();
     }
 
     // ==========================================================
@@ -364,12 +392,20 @@ class AdminServiceController extends Controller
     private function moveToTrash(Service $service): bool
     {
         return DB::transaction(function () use ($service) {
-            $current = Service::query()->where('user_id', $service->user_id)->lockForUpdate()->find($service->id);
-            if (! $current) {
+            $current = Service::withTrashed()->where('user_id', $service->user_id)->lockForUpdate()->find($service->id);
+            if (! $current || $current->trashed() !== $service->trashed()
+                || ($current->trashed() && ! $current->isDeactivated())) {
                 return false;
             }
 
             $images = $current->images;
+            if ($current->status === Service::STATUS_DEACTIVATED) {
+                // Ca la ștergerea din cont, păstrăm rândul și oprim reactivarea.
+                $current->status = 'expired';
+                DealerFeedListing::where('service_id', $current->id)
+                    ->whereNotNull('feed_missing_since')
+                    ->update(['feed_missing_since' => null, 'feed_withdrawn' => false]);
+            }
             $current->images = null;
             $current->save();
             $current->delete();

@@ -2,6 +2,17 @@
 
 @section('content')
 @php
+    $inTrash = $service->trashed() && !$service->isDeactivated();
+    $selectedStatus = old('original_status', $service->status) === $service->status
+        ? old('status', $service->status)
+        : $service->status;
+    $statuses = ['active' => 'Activ', 'pending' => 'În așteptare', 'expired' => 'Expirat', 'rejected' => 'Respins'];
+    if ($service->isDeactivated()) {
+        $statuses = ['deactivated' => 'Dezactivat', 'active' => 'Activ'];
+    } elseif ($service->status === 'active' || $service->status === 'deactivated') {
+        $statuses['deactivated'] = 'Dezactivat';
+    }
+
     $gallery = $service->images;
     if (is_null($gallery)) $gallery = [];
     if (is_string($gallery)) $gallery = json_decode($gallery, true) ?? [];
@@ -23,7 +34,9 @@
             <h1 class="text-2xl font-bold text-slate-800">Editează anunț</h1>
             <p class="text-sm text-slate-500 mt-1">
                 ID: #{{ $service->id }}
-                @if($service->trashed())
+                @if($service->isDeactivated())
+                    <span class="ml-2 inline-flex px-2 py-0.5 rounded bg-amber-100 text-amber-700 text-xs font-bold">DEZACTIVAT</span>
+                @elseif($inTrash)
                     <span class="ml-2 inline-flex px-2 py-0.5 rounded bg-red-100 text-red-700 text-xs font-bold">ȘTERS</span>
                 @endif
             </p>
@@ -96,13 +109,19 @@
 
                     <div>
                         <label class="block mb-2 text-sm font-semibold text-slate-700">Status</label>
-                        <select name="status"
-                                class="w-full px-4 py-3 rounded-lg border border-slate-300 bg-slate-50 focus:ring-2 focus:ring-blue-500 outline-none"
-                                required>
-                            @foreach(['active' => 'Activ', 'pending' => 'În așteptare', 'expired' => 'Expirat', 'rejected' => 'Respins'] as $value => $label)
-                                <option value="{{ $value }}" @selected(old('status', $service->status) === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select>
+                        <input type="hidden" name="original_status" value="{{ $service->status }}">
+                        @if($inTrash)
+                            <input type="hidden" name="status" value="{{ $service->status }}">
+                            <p class="py-3 text-sm text-slate-500">În Coș</p>
+                        @else
+                            <select name="status"
+                                    class="w-full px-4 py-3 rounded-lg border border-slate-300 bg-slate-50 focus:ring-2 focus:ring-blue-500 outline-none"
+                                    required>
+                                @foreach($statuses as $value => $label)
+                                    <option value="{{ $value }}" @selected($selectedStatus === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        @endif
                     </div>
                 </div>
 
