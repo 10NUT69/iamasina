@@ -80,7 +80,7 @@
 
         <div class="p-3 sm:p-5 flex-1 flex flex-col">
             <a href="{{ $service->public_url }}" class="block mb-4" title="{{ $imageAlt }}">
-                <h3 class="{{ $titleSizeClass }} font-bold text-gray-900 dark:text-white leading-tight line-clamp-2 sm:line-clamp-1 group-hover:text-[#C81424] dark:group-hover:text-red-300 transition-colors">{{ $listingTitle }}</h3>
+                <h3 class="{{ $titleSizeClass }} font-bold text-gray-900 dark:text-white leading-tight line-clamp-2 sm:line-clamp-1 group-hover:text-[#C81424] dark:group-hover:text-red-300 transition-colors">{{ \App\Support\ListingCardTitle::format($listingTitle) }}</h3>
                 <p class="{{ $powerLineClass }}">{{ $service->putere ?? '-' }} CP{!! $engineSeparatorHtml !!}{{ $service->capacitate_cilindrica ? number_format($service->capacitate_cilindrica, 0, '', '.') : '-' }}{!! $engineUnitHtml !!}</p>
             </a>
 

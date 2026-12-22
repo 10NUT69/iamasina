@@ -26,6 +26,10 @@ Use this file to keep Codex context synchronized between machines. Commit and pu
 
 ## Latest Changes
 
+- 2026-12-22 — The visible headings in the public vertical and horizontal listing cards now use ListingCardTitle to replace attached slashes, backslashes, pipes and repeated asterisks with spaces. It collapses extra whitespace and preserves single separators with spaces on both sides, hyphens and decimal points. Card dimensions, CSS truncation, stored titles, detail pages, accessibility labels and URLs are unchanged.
+
+  PHP 8.3 passed eight formatter tests and PHP lint. An isolated Laravel render with in-memory SQLite checked both card views using the Sharan example, the brand/model fallback and escaped text. The checks also covered the existing truncation classes, links and favorite labels. No migration, asset build or configuration change is needed. A visual check at mobile and desktop widths remains pending.
+
 - 2026-12-19 — The owner’s active tab and renewal endpoint now require an undeleted listing with active status and is_active enabled. Renewal only changes created_at. A stale renewal reloads the account if the listing is no longer active. The inactive tab includes temporarily deactivated listings and other inactive records outside the trash. Only genuine deactivations get the existing reactivation and deletion actions. Editing returns to the corresponding tab.
 
   PHP 8.3 with in-memory SQLite and fake storage passed 24 tests and 304 assertions, including Admin deactivation and reactivation across both owner tabs, ownership checks, trash exclusion and blocked renewals. PHP lint, Node syntax check for refreshService and git diff --check passed. A read-only local MariaDB check found listing 726 deactivated and matching only the inactive tab. No data correction, migration, asset build or configuration change. Public listing queries are unchanged. Verify the account on production after deploying the Service model, ServiceController and account index view together.
