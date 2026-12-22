@@ -14,7 +14,10 @@ class DealerFeedXml
         'listings' => 'listing',
         'items' => 'item',
         'announcements' => 'announcement',
+        'anunturi' => 'anunt',
     ];
+
+    private const WP_EXTRA_RECORD_NAMES = ['masina', 'autoturism', 'car', 'product'];
 
     public function parse(string $xml): array
     {
@@ -34,7 +37,12 @@ class DealerFeedXml
 
         foreach ($this->elements($root) as $record) {
             $name = strtolower($record->localName);
-            if ($recordName === null && $rootName !== 'html' && in_array($name, self::RECORDS, true)) {
+            // Acceptă și formele istorice anunturi/post, anunturi/vehicle etc.
+            if ($recordType === null && $rootName === 'anunturi' && in_array($name, self::RECORDS, true)) {
+                $recordName = $name;
+            }
+            if ($recordName === null && $rootName !== 'html'
+                && (in_array($name, self::RECORDS, true) || in_array($name, self::WP_EXTRA_RECORD_NAMES, true))) {
                 $recordName = $name;
             }
             $type = [$record->namespaceURI, $record->localName];

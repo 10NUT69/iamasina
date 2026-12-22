@@ -214,6 +214,12 @@ class DealerFeedPreview
         return [$rows, $availableColumns, $profile['default_currency']];
     }
 
+    private const WP_FALLBACK_COLUMNS = [
+        'currency' => 'pretmoneda',
+        'status' => 'disponibilitate',
+        'photos' => 'imaginiimagine',
+    ];
+
     private function suggestMapping(array $columns, array $profile): array
     {
         $defaults = $profile['columns'];
@@ -238,6 +244,14 @@ class DealerFeedPreview
                 continue;
             }
             $candidates = array_keys(array_filter($keys, fn (string $key) => in_array($key, $aliases, true)));
+            // Păstrează prioritatea și cazurile ambigue din configurație sau catalog.
+            if ($universal && $candidates === [] && isset(self::WP_FALLBACK_COLUMNS[$field])) {
+                $fallback = self::WP_FALLBACK_COLUMNS[$field];
+                $matches = array_keys($keys, $fallback, true);
+                if (count($matches) === 1 && ! in_array($fallback, array_merge(...array_values($fieldAliases)), true)) {
+                    $candidates = $matches;
+                }
+            }
             $suggested[$field] = match (true) {
                 count($candidates) === 1 => $candidates[0],
                 $universal && $field === 'photos' => $this->preferredGallery($candidates, $galleryAliases),

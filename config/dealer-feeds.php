@@ -78,13 +78,27 @@ return [
                 'photos' => ['photos', 'gallery', ...$universalGalleryAliases],
             ],
             'gallery_aliases' => $universalGalleryAliases,
-            'value_aliases' => [
+            'value_aliases' => array_replace_recursive([
+                'body' => ['wagon' => 'Break'],
+                'drive' => ['tractiunefata' => 'Față', 'tractiunespate' => 'Spate'],
+            ], [
                 'body' => ['berlina' => 'Sedan'],
                 'fuel' => ['hybrid' => 'Hibrid'],
-            ],
-            'model_aliases' => [
+            ]),
+            'model_aliases' => array_replace_recursive([
+                // IAAUTO_WP_VALUES - numai în cadrul mărcii.
+                'volkswagen' => [
+                    'golf4' => 'Golf', 'golfiv' => 'Golf',
+                    'golf5' => 'Golf', 'golfv' => 'Golf',
+                    'golf6' => 'Golf', 'golfvi' => 'Golf',
+                    'golf7' => 'Golf', 'golfvii' => 'Golf',
+                    'golf8' => 'Golf', 'golfviii' => 'Golf',
+                ],
+                'bmw' => ['4serie' => 'Seria 4'],
+                'mercedesbenz' => ['sklasse' => 'S', 'c250' => 'C'],
+            ], [
                 'mercedesbenz' => ['aclass' => 'A', 'cclass' => 'C'],
-            ],
+            ]),
         ],
         'plus-auto-api' => [
             'label' => 'Plus-Auto API',

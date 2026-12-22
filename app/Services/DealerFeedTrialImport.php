@@ -166,6 +166,21 @@ class DealerFeedTrialImport
         }
         $mileage = $this->integer($entry['mileage'], 0, 9999999);
         $capacity = $this->integer($entry['engine_cc'], 100, 10000);
+        // IAAUTO_WP_VALUES - păstrează cm³ valizi. CapacitateMotor poate folosi litri nominali.
+        if ($capacity === null && $source->isWordPressUniversal()
+            && DealerFeedFieldAliasCatalog::normalize((string) ($source->mapping['engine_cc'] ?? '')) === 'capacitatemotor') {
+            $rawCc = trim((string) $entry['engine_cc']);
+            $fuelKey = DealerFeedFieldAliasCatalog::normalize((string) ($entry['fuel'] ?? ''));
+            if (in_array($fuelKey, ['electric', 'electrica', 'electricitate', 'bev', 'ev', 'fullelectric'], true)) {
+                $entry['engine_cc'] = '';
+            } elseif (in_array($fuelKey, ['benzina', 'diesel', 'motorina', 'petrol', 'gasoline', 'gpl', 'lpg', 'hybrid', 'hibrid'], true)
+                && preg_match('/^([0-9])(?:[.,]([0-9]{1,3}))?\s*(?:l|litri)?$/iD', $rawCc, $ccParts)) {
+                $nominalCc = (int) $ccParts[1] * 1000 + (int) str_pad($ccParts[2] ?? '', 3, '0');
+                if ($nominalCc >= 500 && $nominalCc <= 9900) {
+                    $capacity = $nominalCc;
+                }
+            }
+        }
         foreach ([
             'Prețul' => [$entry['price_eur'], $priceValue],
             'Kilometrajul' => [$entry['mileage'], $mileage],
