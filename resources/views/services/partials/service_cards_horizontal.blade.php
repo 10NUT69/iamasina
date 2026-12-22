@@ -184,22 +184,22 @@
                 <div class="grid max-w-xl grid-cols-4 gap-x-2 gap-y-3 mt-3 mb-4">
                     {{-- An --}}
                     <div class="flex min-w-0 flex-col items-center gap-1 text-center text-xs font-medium leading-tight text-gray-700 dark:text-gray-200">
-                        <svg class="h-5 w-5 shrink-0 text-gray-900 dark:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M8 7V3m8 4V3M5 11h14M7 21h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                        <svg class="h-5 w-5 shrink-0 text-gray-900 dark:text-white" aria-hidden="true"><use href="#ia-year"/></svg>
                         {{ $an }}
                     </div>
                     {{-- KM --}}
                     <div class="flex min-w-0 flex-col items-center gap-1 text-center text-xs font-medium leading-tight text-gray-700 dark:text-gray-200">
-                        <svg class="h-5 w-5 shrink-0 text-gray-900 dark:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M12 15a2 2 0 100-4 2 2 0 000 4z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M12 13l3.8-4.4M5.6 18.4a9 9 0 1112.8 0" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M7.5 14H6m12 0h-1.5M12 6.5V5" /></svg>
+                        <svg class="h-5 w-5 shrink-0 text-gray-900 dark:text-white" aria-hidden="true"><use href="#ia-km"/></svg>
                         {{ $kmLabel }}
                     </div>
                     {{-- Combustibil --}}
                     <div class="flex min-w-0 flex-col items-center gap-1 text-center text-xs font-medium leading-tight text-gray-700 dark:text-gray-200">
-                        <svg class="h-5 w-5 shrink-0 text-gray-900 dark:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M7 21V5a2 2 0 012-2h5a2 2 0 012 2v16M6 21h11M9 8h5M16 7h1.5L20 9.5V18a2 2 0 01-2 2h-1" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M20 10h-3" /></svg>
+                        <svg class="h-5 w-5 shrink-0 text-gray-900 dark:text-white" aria-hidden="true"><use href="#ia-{{ \App\Support\VehicleSpecIcon::fuel($fuel) }}"/></svg>
                         {{ $fuel }}
                     </div>
                     {{-- Transmisie --}}
                     <div class="flex min-w-0 flex-col items-center gap-1 text-center text-xs font-medium leading-tight text-gray-700 dark:text-gray-200">
-                        <svg class="h-5 w-5 shrink-0 text-gray-900 dark:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M7 5v14m10-14v14M7 12h10M12 5v7" /><circle cx="7" cy="5" r="2" stroke-width="1.9" /><circle cx="17" cy="5" r="2" stroke-width="1.9" /><circle cx="7" cy="19" r="2" stroke-width="1.9" /><circle cx="17" cy="19" r="2" stroke-width="1.9" /></svg>
+                        <svg class="h-5 w-5 shrink-0 text-gray-900 dark:text-white" aria-hidden="true"><use href="#ia-{{ \App\Support\VehicleSpecIcon::gearbox($gearbox) }}"/></svg>
                         {{ $gearbox }}
                     </div>
                 </div>

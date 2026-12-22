@@ -188,6 +188,7 @@
             </div>
         @endif
 
+        @include('services.partials.vehicle-spec-sprite')
         <div id="dealer-stock-results">
             @include('services.partials.dealer-profile-stock-results')
         </div>

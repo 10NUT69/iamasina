@@ -1153,6 +1153,7 @@
                 </div>
             </div>
 
+            @include('services.partials.vehicle-spec-sprite')
             <div class="relative" data-related-carousel>
                 <div class="related-listings-track no-scrollbar" data-related-track>
                     @include('services.partials.service_cards_home', ['services' => $relatedServices])

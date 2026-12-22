@@ -406,6 +406,7 @@
                 </div>
             </div>
 
+            @include('services.partials.vehicle-spec-sprite')
             <div id="services-container" class="flex flex-col gap-4">
                 @include('services.partials.service_cards_horizontal', ['services' => $services])
             </div>

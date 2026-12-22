@@ -90,19 +90,19 @@
 
             <div class="grid grid-cols-4 gap-x-1 sm:gap-x-2 mb-4">
                 <div class="spec-pill">
-                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3M5 11h14M7 21h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                    <svg aria-hidden="true"><use href="#ia-year"/></svg>
                     <span>{{ $yearLabel }}</span>
                 </div>
                 <div class="spec-pill">
-                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15a2 2 0 100-4 2 2 0 000 4z" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 13l3.8-4.4M5.6 18.4a9 9 0 1112.8 0" /><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 14H6m12 0h-1.5M12 6.5V5" /></svg>
+                    <svg aria-hidden="true"><use href="#ia-km"/></svg>
                     <span>{{ $kmLabel }}</span>
                 </div>
                 <div class="spec-pill">
-                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21V5a2 2 0 012-2h5a2 2 0 012 2v16M6 21h11M9 8h5M16 7h1.5L20 9.5V18a2 2 0 01-2 2h-1" /><path stroke-linecap="round" stroke-linejoin="round" d="M20 10h-3" /></svg>
+                    <svg aria-hidden="true"><use href="#ia-{{ \App\Support\VehicleSpecIcon::fuel($fuelLabel) }}"/></svg>
                     <span>{{ $fuelLabel }}</span>
                 </div>
                 <div class="spec-pill">
-                    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M7 5v14m10-14v14M7 12h10M12 5v7" /><circle cx="7" cy="5" r="2" /><circle cx="17" cy="5" r="2" /><circle cx="7" cy="19" r="2" /><circle cx="17" cy="19" r="2" /></svg>
+                    <svg aria-hidden="true"><use href="#ia-{{ \App\Support\VehicleSpecIcon::gearbox($gearboxLabel) }}"/></svg>
                     <span>{{ $gearboxLabel }}</span>
                 </div>
             </div>

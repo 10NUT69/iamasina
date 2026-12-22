@@ -428,6 +428,7 @@
                     </div>
                 </div>
 
+                @include('services.partials.vehicle-spec-sprite')
                 <div class="flex flex-col p-4 sm:p-6 lg:px-0 lg:pb-0 lg:pt-4" data-dealer-stock-list>
                     @include('services.partials.service_cards_horizontal', ['services' => $services])
                 </div>
