@@ -46,8 +46,12 @@
         $footerClass = $isIndexCard
             ? 'mt-auto pt-4 border-t border-gray-100 dark:border-[#333] flex items-start justify-between gap-3 text-sm text-gray-500 dark:text-gray-400 sm:text-xs'
             : 'mt-auto pt-4 border-t border-gray-100 dark:border-[#333] flex items-start justify-between gap-3 text-xs text-gray-500 dark:text-gray-400';
-        $engineSeparatorHtml = $isIndexCard ? ' &bull; ' : ' - ';
-        $engineUnitHtml = $isIndexCard ? ' cm&sup3;' : ' cmc';
+        $power = (int) $service->putere;
+        $engineSize = (int) $service->capacitate_cilindrica;
+        $engineDetails = array_filter([
+            $power > 0 ? $power . ' CP' : null,
+            $engineSize > 0 ? number_format($engineSize, 0, '', '.') . ($isIndexCard ? ' cm³' : ' cmc') : null,
+        ]);
     @endphp
 
     <article @if($cardTrackAttribute) data-service-card @endif class="group relative bg-white dark:bg-[#1E1E1E] border border-gray-100 dark:border-[#333] rounded-2xl overflow-hidden hover:shadow-[0_8px_30px_rgb(0,0,0,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col h-full">
@@ -81,7 +85,7 @@
         <div class="p-3 sm:p-5 flex-1 flex flex-col">
             <a href="{{ $service->public_url }}" class="block mb-4" title="{{ $imageAlt }}">
                 <h3 class="{{ $titleSizeClass }} font-bold text-gray-900 dark:text-white leading-tight line-clamp-2 sm:line-clamp-1 group-hover:text-[#C81424] dark:group-hover:text-red-300 transition-colors">{{ \App\Support\ListingCardTitle::format($listingTitle) }}</h3>
-                <p class="{{ $powerLineClass }}">{{ $service->putere ?? '-' }} CP{!! $engineSeparatorHtml !!}{{ $service->capacitate_cilindrica ? number_format($service->capacitate_cilindrica, 0, '', '.') : '-' }}{!! $engineUnitHtml !!}</p>
+                <p class="{{ $powerLineClass }}" style="min-height: 1lh">{{ implode($isIndexCard ? ' • ' : ' - ', $engineDetails) }}</p>
             </a>
 
             <div class="grid grid-cols-4 gap-x-1 sm:gap-x-2 mb-4">

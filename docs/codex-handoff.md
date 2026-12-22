@@ -26,6 +26,10 @@ Use this file to keep Codex context synchronized between machines. Commit and pu
 
 ## Latest Changes
 
+- 2026-12-22 — Vertical and horizontal public listing cards now show only positive power and displacement values with their units. Separators appear only between visible details. The separator for the emissions standard follows its existing responsive visibility. Both templates reserve one line using CSS min-height of 1lh to keep the icons aligned when data is missing. This applies to manual and imported listings without changing stored data.
+
+  PHP 8.3 rendered both Blade templates with synthetic models. Local headless Chrome passed 210 checks across the index, compact and horizontal cards at 360, 390, 640, 768 and 1280 px using the existing compiled CSS. Checks covered the visible text with missing, zero and complete values, with and without Euro 6, and compared dimensions and icon positions against the previous fully populated cards. All eight title formatter tests and git diff --check passed. Deploy both Blade templates together. No asset rebuild, migration or configuration changes are required. Production and other browsers remain unverified.
+
 - 2026-12-22 — The visible headings in the public vertical and horizontal listing cards now use ListingCardTitle to replace attached slashes, backslashes, pipes and repeated asterisks with spaces. It collapses extra whitespace and preserves single separators with spaces on both sides, hyphens and decimal points. Card dimensions, CSS truncation, stored titles, detail pages, accessibility labels and URLs are unchanged.
 
   PHP 8.3 passed eight formatter tests and PHP lint. An isolated Laravel render with in-memory SQLite checked both card views using the Sharan example, the brand/model fallback and escaped text. The checks also covered the existing truncation classes, links and favorite labels. No migration, asset build or configuration change is needed. A visual check at mobile and desktop widths remains pending.

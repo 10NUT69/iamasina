@@ -32,9 +32,9 @@
         $kmLabel = $km ? $km . ' km' : '-';
         $fuel = $service->combustibil->nume ?? '-';
         $gearbox = $service->cutieViteze->nume ?? '-';
-        $engineSize = $service->capacitate_cilindrica ? number_format($service->capacitate_cilindrica, 0, ',', '.') : null;
-        $power = $service->putere ?? null;
-        $norma = $service->normaPoluare->nume ?? null;
+        $engineSize = (int) $service->capacitate_cilindrica;
+        $power = (int) $service->putere;
+        $norma = trim($service->normaPoluare->nume ?? '');
 
         // 5. Procesare Imagini
         $imagesList = $service->images ?? [];
@@ -154,10 +154,14 @@
                             </h3>
                         </a>
                         {{-- Subtitlu Motoare --}}
-                        <div class="text-sm text-gray-500 dark:text-gray-400 mt-1 font-medium flex flex-wrap gap-2 items-center">
-                            @if($engineSize) <span>{{ $engineSize }} cm³</span> <span class="text-gray-300">•</span> @endif
-                            @if($power) <span>{{ $power }} CP</span> <span class="text-gray-300">•</span> @endif
-                            @if($norma) <span class="hidden sm:inline">{{ $norma }}</span> @endif
+                        <div class="text-sm text-gray-500 dark:text-gray-400 mt-1 font-medium flex flex-wrap gap-2 items-center" style="min-height: 1lh">
+                            @if($engineSize > 0) <span>{{ number_format($engineSize, 0, ',', '.') }} cm³</span> @endif
+                            @if($engineSize > 0 && $power > 0) <span class="text-gray-300">•</span> @endif
+                            @if($power > 0) <span>{{ $power }} CP</span> @endif
+                            @if($norma)
+                                @if($engineSize > 0 || $power > 0) <span class="hidden sm:inline text-gray-300">•</span> @endif
+                                <span class="hidden sm:inline">{{ $norma }}</span>
+                            @endif
                         </div>
                     </div>
 
