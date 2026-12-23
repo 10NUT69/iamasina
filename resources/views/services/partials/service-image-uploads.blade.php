@@ -10,6 +10,8 @@
     const galleryTotal = document.getElementById('photoGalleryTotal');
     const uploadProgress = document.getElementById('photoUploadProgress');
     const submitOverlay = document.getElementById('submitOverlay');
+    const emptyDialog = document.getElementById('emptyGalleryDialog');
+    const confirmEmpty = document.getElementById('confirmEmptyGallery');
     const csrfToken = wizardForm.elements.namedItem('_token').value;
     const editGallery = @js(isset($galleryRevision));
     const previewEndpoint = @js(isset($galleryRevision) ? route('services.edit', $service->id) : route('services.create'));
@@ -22,6 +24,21 @@
     let activeUploads = 0;
     let discarding = false;
     let submitting = false;
+    let galleryWarning = '';
+    let galleryTouched = false;
+
+    // Keep counters across a validation redirect. Never send rejected filenames.
+    const previousReport = @js(old('photo_report', []));
+    const report = { oversize: 0, format: 0, capacity: 0, missing: 0, failed: 0, removed: 0 };
+    for (const key of Object.keys(report)) {
+        const value = previousReport?.[key];
+        if (typeof value === 'string' && /^[1-9]\d{0,3}$/.test(value)) report[key] = Number(value);
+    }
+
+    function showGalleryWarning(message) {
+        galleryWarning = message;
+        imageSelectionNotice.textContent = message;
+    }
 
     function setImageError(message = '') {
         imageError.textContent = message;
@@ -88,6 +105,9 @@
         } else if (total) {
             status = `${ready} din ${total} poze încărcate. Poți apăsa ${submitAction} după ce se termină încărcarea.`;
         }
+        if (galleryWarning && !uploadsIncomplete) {
+            status = photos.length ? 'Verifică galeria. Unele poze nu au fost adăugate.' : 'Nicio poză în galerie.';
+        }
         if (uploadStatus.textContent !== status) uploadStatus.textContent = status;
     }
 
@@ -135,6 +155,8 @@
         });
         photo.remove.addEventListener('click', () => {
             setImageError();
+            galleryTouched = true;
+            if (photo.state !== 'remove-failed') report.removed++;
             if (photo.id || photo.state === 'uploading') {
                 // Let the upload finish so its server ID can be discarded as well.
                 photo.state = 'removing';
@@ -223,6 +245,7 @@
             } else {
                 photo.progress = 0;
                 photo.state = 'failed';
+                report.failed++;
                 photo.error = error.message;
             }
         } finally {
@@ -266,23 +289,37 @@
     imageInput.addEventListener('change', function () {
         const files = Array.from(this.files ?? []);
         this.value = '';
+        if (!files.length) return;
+        galleryTouched = true;
         setImageError();
-        imageSelectionNotice.textContent = '';
         const availableSlots = Math.max(0, maxImages - photos.length);
-        const acceptedFiles = files.slice(0, availableSlots);
-        const invalid = acceptedFiles.find((file) => file.size > maxImageBytes || (file.type && !/^image\/(jpeg|png|webp)$/.test(file.type)));
-        if (invalid) {
-            setImageError(invalid.size > maxImageBytes
-                ? `„${invalid.name}” depășește limita de ${maxImageMiB} MB.`
-                : `„${invalid.name}” trebuie să fie o imagine JPG, PNG sau WebP.`);
-            return;
+        const acceptedFiles = [];
+        const rejected = { oversize: [], format: [], capacity: [] };
+        for (const file of files) {
+            if (file.size > maxImageBytes) rejected.oversize.push(file.name);
+            else if (!file.size || (file.type && !/^image\/(jpeg|png|webp)$/i.test(file.type))) rejected.format.push(file.name);
+            else if (acceptedFiles.length >= availableSlots) rejected.capacity.push(file.name);
+            else acceptedFiles.push(file);
         }
-        if (acceptedFiles.length < files.length) {
-            const message = acceptedFiles.length
-                ? `Am adăugat ${acceptedFiles.length} din ${files.length} în ordinea selecției. Restul depășesc limita galeriei.`
-                : `Ai atins limita de ${maxImages} de poze. Selecția nouă nu a fost adăugată.`;
-            imageSelectionNotice.textContent = `${message} Poți apăsa ${submitAction} după ce se încarcă pozele păstrate. Ca să adaugi altele, elimină întâi din cele păstrate.`;
+        for (const key of Object.keys(rejected)) report[key] += rejected[key].length;
+        const skipped = files.length - acceptedFiles.length;
+        const messages = [];
+        if (skipped) {
+            messages.push(files.length === 1 ? 'Poza nu a fost adăugată.' : `Am omis ${skipped} din ${files.length} poze.`);
+            const { oversize, format, capacity } = rejected;
+            if (oversize.length) {
+                const subject = oversize.length === 1 ? `„${oversize[0]}” depășește` : `${oversize.length} fișiere depășesc`;
+                messages.push(`${subject} limita de ${maxImageMiB} MB.`);
+            }
+            if (format.length) {
+                const subject = format.length === 1 ? `„${format[0]}” nu este` : `${format.length} fișiere nu sunt`;
+                messages.push(`${subject} în format JPG, PNG sau WebP valid.`);
+            }
+            if (capacity.length) {
+                messages.push(`Nu mai este loc în galerie pentru ${capacity.length === 1 ? 'o poză' : capacity.length + ' poze'}. Limita este de ${maxImages} de poze.`);
+            }
         }
+        showGalleryWarning(messages.join(' '));
         acceptedFiles.forEach((file) => makePhoto({ file, src: URL.createObjectURL(file) }));
         pumpUploads();
     });
@@ -296,9 +333,6 @@
         const photo = makePhoto({ id, src: url.href });
         if (id === previousCover) primaryPhoto = photo;
     });
-    if (Array.isArray(previousIds) && restoredIds.length < previousIds.length) {
-        setImageError('Unele poze nu mai sunt disponibile. Alege din nou pozele care lipsesc.');
-    }
     const galleryPhotos = @js($galleryPhotos ?? []);
     galleryPhotos.forEach(({ token, src }) => {
         if (src) {
@@ -310,15 +344,41 @@
             makePhoto({ id, src: url.href });
         }
     });
-    if (@js($galleryDraftMissingPhotos ?? false)) {
-        setImageError('Unele poze nu mai sunt disponibile. Alege din nou pozele care lipsesc.');
+    const missing = editGallery ? @js($galleryDraftMissingCount ?? 0)
+        : Math.max(0, previousIds.length - restoredIds.length);
+    if (missing) {
+        report.missing += missing;
+        showGalleryWarning(`După verificarea formularului nu am putut recupera ${missing === 1 ? 'o poză' : missing + ' poze'}. Verifică galeria și alege din nou pozele lipsă.`);
     }
     refreshPhotoControls();
 
+    document.getElementById('addGalleryPhotos').addEventListener('click', () => {
+        emptyDialog.close();
+        currentStep = totalSteps;
+        updateStep();
+        imageInput.focus({ preventScroll: true });
+        imageInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+
     wizardForm.addEventListener('submit', (event) => {
+        const confirmed = emptyDialog.open && event.submitter === confirmEmpty;
+        if (emptyDialog.open) emptyDialog.close();
         if (submitBtn.disabled || !validateAllSteps()) {
             event.preventDefault();
             return;
+        }
+        const askBeforeEmpty = !photos.length && (!editGallery || galleryTouched || Object.values(report).some(Boolean));
+        if (askBeforeEmpty && !confirmed) {
+            if (typeof emptyDialog.showModal === 'function' && 'submitter' in event) {
+                event.preventDefault();
+                document.getElementById('emptyGalleryWarning').textContent = galleryWarning;
+                emptyDialog.showModal();
+                return;
+            }
+            if (!window.confirm(document.getElementById('emptyGalleryTitle').textContent.trim())) {
+                event.preventDefault();
+                return;
+            }
         }
         temporaryImageInputs.replaceChildren(...photos.map((photo) => {
             const input = document.createElement('input');
@@ -327,6 +387,14 @@
             input.value = editGallery ? (photo.existing ?? `new:${photo.id}`) : photo.id;
             return input;
         }));
+        for (const [key, count] of Object.entries({ ...report, confirmed_empty: Number(askBeforeEmpty) })) {
+            if (!count) continue;
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = `photo_report[${key}]`;
+            input.value = String(Math.min(count, 9999));
+            temporaryImageInputs.appendChild(input);
+        }
         if (primaryImageIndex) primaryImageIndex.value = primaryPhoto ? String(photos.indexOf(primaryPhoto)) : '';
         submitting = true;
         refreshPhotoControls();

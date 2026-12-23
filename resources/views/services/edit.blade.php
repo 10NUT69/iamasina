@@ -437,7 +437,7 @@
                     <input type="hidden" name="gallery_revision" value="{{ $galleryRevision }}">
                     <div id="temporaryImageInputs"></div>
                     <p class="mt-3 text-xs text-gray-600 dark:text-gray-300">Folosește săgețile pentru a schimba ordinea. Prima poză este coperta. Modificările se aplică la salvare.</p>
-                    <p id="imageSelectionNotice" role="status" class="mt-3 rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-700 empty:hidden dark:bg-[#333] dark:text-slate-200"></p>
+                    <p id="imageSelectionNotice" role="alert" class="mt-3 break-words rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 empty:hidden dark:bg-[#333] dark:text-red-300"></p>
                     <p id="imageError" class="hidden mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"></p>
                     <div id="previewContainer" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mt-4"></div>
                 </div>
@@ -531,6 +531,8 @@
         </div>
     </form>
 </div>
+
+@include('services.partials.empty-gallery-dialog', ['editing' => true])
 
 <div id="submitOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm px-4">
     <div class="max-w-md rounded-2xl bg-white p-6 text-center shadow-2xl dark:bg-[#1E1E1E]">

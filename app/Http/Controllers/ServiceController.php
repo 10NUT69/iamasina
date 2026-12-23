@@ -1555,6 +1555,8 @@ public function indexAutoPath(
         }
     }
 
+    $this->logGalleryReport($request, $service, 'create', count($pendingImages));
+
     if ($newUser) {
         Auth::login($newUser);
         $request->session()->regenerate();
@@ -1580,6 +1582,37 @@ public function indexAutoPath(
             'meta_event_id' => $metaEventId,
         ])
         ->with('success', 'Anunțul a fost trimis către aprobare. Îl procesăm și îl publicăm automat în scurt timp.');
+}
+
+private function logGalleryReport(Request $request, Service $service, string $action, int $submitted): void
+{
+    // Optional browser diagnostics only. They must never decide whether a listing can be saved.
+    $report = $request->input('photo_report');
+    if (!is_array($report)) {
+        return;
+    }
+
+    $counts = [];
+    foreach (['oversize', 'format', 'capacity', 'missing', 'failed', 'removed'] as $key) {
+        $count = filter_var($report[$key] ?? null, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => 9999],
+        ]);
+        if ($count !== false) {
+            $counts[$key] = $count;
+        }
+    }
+    $confirmed = $submitted === 0 && ($report['confirmed_empty'] ?? null) === '1';
+    if (!$counts && !$confirmed) {
+        return;
+    }
+
+    rescue(fn () => Log::info('Manual listing gallery report', [
+        'service_id' => $service->id,
+        'action' => $action,
+        'submitted_photos' => $submitted,
+        'confirmed_empty' => $confirmed,
+        'browser_counts' => $counts,
+    ]), report: false);
 }
 
 private function savePublishedService(Request $request, array $validated): array
@@ -1776,7 +1809,8 @@ private function editGalleryDraft(Request $request, Service $service, TemporaryS
     }
     $available = $temporaryImages->availableIds($request, $newIds, $service);
     $known = $existing + array_fill_keys(array_map(fn ($id) => 'new:' . $id, $available), null);
-    $order = $request->old('gallery_revision') === $revision ? $oldOrder : array_keys($existing);
+    $sameRevision = $request->old('gallery_revision') === $revision;
+    $order = $sameRevision ? $oldOrder : array_keys($existing);
     $order = array_values(array_unique($order));
     $photos = [];
     foreach ($order as $token) {
@@ -1788,7 +1822,7 @@ private function editGalleryDraft(Request $request, Service $service, TemporaryS
     return [
         'galleryRevision' => $revision,
         'galleryPhotos' => $photos,
-        'galleryDraftMissingPhotos' => count($photos) < count($order),
+        'galleryDraftMissingCount' => $sameRevision ? count($order) - count($photos) : count($newIds),
     ];
 }
 
@@ -1962,6 +1996,7 @@ private function ensureCurrentServiceModelInCarData(array &$carData, Service $se
 
     if (isset($validated['gallery_revision'])) {
         $processing = $this->saveGalleryDraft($request, $service, $validated, $temporaryImages);
+        $this->logGalleryReport($request, $service, 'edit', count($validated['gallery_order'] ?? []));
 
         return redirect('/contul-meu?tab=' . $accountTab)
             ->with('success', $processing
