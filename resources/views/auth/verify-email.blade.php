@@ -1,31 +1,18 @@
-<x-guest-layout>
-    <div class="mb-4 text-sm text-gray-600 dark:text-gray-300">
-        {{ __('Mulțumim pentru înregistrare! Înainte de a începe, te rugăm să îți verifici adresa de email făcând clic pe linkul pe care ți l-am trimis. Dacă nu ai primit emailul, îți vom trimite cu plăcere un altul.') }}
-    </div>
+@extends('layouts.app')
 
-    @if (session('status') == 'verification-link-sent')
-        <div class="mb-4 font-medium text-sm text-green-600">
-            {{ __('Un nou link de verificare a fost trimis la adresa de email pe care ai furnizat-o la înregistrare.') }}
-        </div>
-    @endif
-
-    <div class="mt-4 flex items-center justify-between">
-        <form method="POST" action="{{ route('verification.send') }}">
+@section('title', 'Confirmă adresa de email')
+@section('content')
+    <div class="mx-auto max-w-xl rounded-2xl bg-white p-6 text-gray-800 shadow-sm dark:bg-[#252525] dark:text-gray-200">
+        <h1 class="text-xl font-bold">Confirmă adresa de email</h1>
+        <p class="mt-3 break-words">Verifică mesajul primit la {{ auth()->user()->email }}. Poți publica și administra anunțuri și înainte de confirmare.</p>
+        <form method="POST" action="{{ route('verification.send') }}" class="mt-4 flex flex-wrap gap-4">
             @csrf
-
-            <div>
-                <x-primary-button>
-                    {{ __('Retrimite emailul de verificare') }}
-                </x-primary-button>
-            </div>
+            <button type="submit" class="font-bold underline">Retrimite emailul</button>
+            <a href="{{ route('account.index', ['tab' => 'profil']) }}#editEmail" class="underline">Modifică adresa</a>
         </form>
-
-        <form method="POST" action="{{ route('logout') }}">
-            @csrf
-
-            <button type="submit" class="underline text-sm text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-[#121212] focus:ring-indigo-500">
-                {{ __('Deconectare') }}
-            </button>
-        </form>
+        <a href="{{ route('account.index') }}"
+           class="mt-4 inline-flex items-center justify-center rounded-xl border border-gray-300 px-4 py-2.5 text-sm font-bold hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-[#333]">
+            Confirm mai târziu
+        </a>
     </div>
-</x-guest-layout>
+@endsection

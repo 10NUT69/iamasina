@@ -95,7 +95,8 @@ class RegisteredUserController extends Controller
         event(new Registered($user));
         Auth::login($user);
 
-        return redirect()->route('services.index');
+        return redirect()->route('services.index')->with('success',
+            'Contul a fost creat. Verifică emailul pentru a confirma adresa. Poți publica deja anunțuri.');
     }
 
     private function companyNameSuggestions(string $companyName): array

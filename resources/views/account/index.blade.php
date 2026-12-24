@@ -169,6 +169,17 @@
         </div>
     </div>
 
+    <div id="emailVerificationNotice" @if($accountUser->hasVerifiedEmail()) hidden @endif
+         class="mb-5 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700 dark:border-[#333] dark:bg-[#252525] dark:text-gray-200">
+        Confirmă adresa <strong id="verificationAddress" class="break-words">{{ $accountUser->email }}</strong>
+        pentru a primi notificări. Poți publica și administra anunțuri între timp.
+        <form method="POST" action="{{ route('verification.send') }}" class="mt-2 flex flex-wrap gap-4">
+            @csrf
+            <button type="submit" class="font-bold underline">Retrimite emailul</button>
+            <a class="font-semibold underline" href="{{ route('account.index', ['tab' => 'profil']) }}#editEmail">Modifică adresa</a>
+        </form>
+    </div>
+
     <div class="mb-8 border-b border-gray-200 pb-3 dark:border-[#333333] sm:pb-4">
         @php
             $accountNavItemClasses = 'group relative flex min-h-[72px] w-full flex-col items-center justify-center gap-1.5 rounded-xl border px-1.5 py-2 text-center text-[11px] font-semibold leading-tight transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C81424] focus-visible:ring-offset-2 sm:min-h-[78px] sm:px-2 sm:py-3 sm:text-xs lg:text-sm';
@@ -2184,8 +2195,12 @@ async function submitProfileUpdate({ silent = false, includePassword = true } = 
             return { success: false, message };
         }
 
-        if (!silent) {
-            setProfileSavedMessage("Modificările au fost salvate cu succes!");
+        if (data.email_changed) {
+            document.getElementById('verificationAddress').textContent = payload.email;
+            document.getElementById('emailVerificationNotice').hidden = false;
+        }
+        if (!silent || data.email_changed) {
+            setProfileSavedMessage(data.message || "Modificările au fost salvate cu succes!");
         }
 
         currentAccountUserType = userType;

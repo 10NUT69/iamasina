@@ -226,6 +226,10 @@ class ProfileController extends Controller
         }
 
         $user->save();
+        $emailChanged = $user->wasChanged('email');
+        if ($emailChanged) {
+            $user->getConnection()->afterCommit(fn () => $user->sendEmailVerificationNotification());
+        }
         if ($initializeRouteLocation) {
             $user->getConnection()->afterCommit(fn () => SitemapCache::forgetRecent());
         }
@@ -274,7 +278,10 @@ class ProfileController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Profil actualizat cu succes!',
+            'email_changed' => $emailChanged,
+            'message' => $emailChanged
+                ? 'Profil salvat. Verifică noua adresă de email pentru a o confirma.'
+                : 'Profil actualizat cu succes!',
             'dealer_public_url' => $initializeRouteLocation ? $user->dealer_public_url : null,
         ]);
     }

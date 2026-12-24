@@ -50,6 +50,8 @@ class AdminUserController extends Controller
             'password' => $passwordHash,
         ]);
 
+        $dealer->sendEmailVerificationNotification();
+
         return redirect()->route('admin.users.index', ['search' => $dealer->id])
             ->with('success', 'Contul de dealer a fost creat.');
     }

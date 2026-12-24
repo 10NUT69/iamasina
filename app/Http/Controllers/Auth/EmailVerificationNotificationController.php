@@ -17,8 +17,10 @@ class EmailVerificationNotificationController extends Controller
             return redirect()->intended(route('dashboard', absolute: false));
         }
 
-        $request->user()->sendEmailVerificationNotification();
+        if (!$request->user()->sendEmailVerificationNotification()) {
+            return back()->with('error', 'Nu am putut retrimite acum. Verifică mesajele primite sau încearcă din nou peste un minut.');
+        }
 
-        return back()->with('status', 'verification-link-sent');
+        return back()->with('success', 'Verifică emailul, inclusiv dosarul Spam, pentru linkul de confirmare.');
     }
 }

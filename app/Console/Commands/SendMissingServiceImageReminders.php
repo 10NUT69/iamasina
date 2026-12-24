@@ -4,12 +4,11 @@ namespace App\Console\Commands;
 
 use App\Models\EmailNotificationLog;
 use App\Models\User;
-use App\Notifications\MissingServiceImagesReminder;
+use App\Services\AccountEmails;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Throwable;
 
 class SendMissingServiceImageReminders extends Command
@@ -18,174 +17,55 @@ class SendMissingServiceImageReminders extends Command
         {--date= : Data publicarii verificate, in format YYYY-MM-DD. Implicit este ziua de ieri.}
         {--dry-run : Afiseaza ce s-ar trimite, fara emailuri si fara loguri.}';
 
-    protected $description = 'Trimite email utilizatorilor care au publicat ieri anunturi fara imagini.';
+    protected $description = 'Programează câte un email pentru anunțurile fără fotografii publicate ieri.';
 
-    public function handle(): int
+    public function handle(AccountEmails $emails): int
     {
-        $periodStart = $this->resolvePeriodStart();
-        $dryRun = (bool) $this->option('dry-run');
-
-        if (! $periodStart) {
+        $day = $this->resolvePeriodStart();
+        if (!$day) {
             return self::FAILURE;
         }
+        $end = $day->copy()->endOfDay();
+        $dryRun = (bool) $this->option('dry-run');
+        $users = User::query()
+            ->select(['id', 'email'])
+            ->where('is_active', true)->whereNotNull('email_verified_at')->where('email', '!=', '')
+            ->whereDoesntHave('emailNotificationLogs', fn (Builder $q) => $q
+                ->where('notification_type', EmailNotificationLog::TYPE_MISSING_SERVICE_IMAGES)
+                ->where('period_date', $day->toDateString()))
+            ->whereHas('services', fn ($q) => $q->missingPhotosForEmail($day, $end))
+            ->with(['services' => fn ($q) => $q->missingPhotosForEmail($day, $end)->select('id', 'user_id')])
+            ->lazyById(200);
 
-        $periodEnd = $periodStart->copy()->endOfDay();
-        $periodDate = $periodStart->toDateString();
-
-        $stats = [
-            'eligible_users' => 0,
-            'eligible_services' => 0,
-            'sent' => 0,
-            'skipped' => 0,
-            'failed' => 0,
-        ];
-
-        $this->targetUsersQuery($periodStart, $periodEnd, $periodDate)
-            ->chunkById(200, function (Collection $users) use ($periodStart, $periodEnd, $periodDate, $dryRun, &$stats): void {
-                foreach ($users as $user) {
-                    $services = $user->services->values();
-
-                    if ($services->isEmpty()) {
-                        continue;
-                    }
-
-                    $stats['eligible_users']++;
-                    $stats['eligible_services'] += $services->count();
-
-                    if ($dryRun) {
-                        $this->line(sprintf(
-                            'DRY RUN: user #%d <%s> ar primi reminder pentru %d anunturi.',
-                            $user->id,
-                            $user->email,
-                            $services->count(),
-                        ));
-
-                        continue;
-                    }
-
-                    $log = $this->reserveNotification($user, $services, $periodStart, $periodEnd, $periodDate);
-
-                    if (! $log) {
-                        $stats['skipped']++;
-
-                        continue;
-                    }
-
-                    try {
-                        $user->notify(new MissingServiceImagesReminder($services, $periodStart));
-
-                        $log->forceFill([
-                            'status' => EmailNotificationLog::STATUS_SENT,
-                            'sent_at' => now(),
-                            'failed_at' => null,
-                            'error_message' => null,
-                        ])->save();
-
-                        $stats['sent']++;
-                    } catch (Throwable $e) {
-                        report($e);
-
-                        $log->forceFill([
-                            'status' => EmailNotificationLog::STATUS_FAILED,
-                            'failed_at' => now(),
-                            'error_message' => mb_substr($e->getMessage(), 0, 2000),
-                        ])->save();
-
-                        $stats['failed']++;
-                    }
-                }
-            });
-
-        $this->info(sprintf(
-            'Missing image reminders%s for %s: %d users, %d services, %d sent, %d skipped, %d failed.',
-            $dryRun ? ' DRY RUN' : '',
-            $periodDate,
-            $stats['eligible_users'],
-            $stats['eligible_services'],
-            $stats['sent'],
-            $stats['skipped'],
-            $stats['failed'],
-        ));
-
-        return $stats['failed'] > 0 ? self::FAILURE : self::SUCCESS;
-    }
-
-    private function targetUsersQuery(Carbon $periodStart, Carbon $periodEnd, string $periodDate): Builder
-    {
-        return User::query()
-            ->select(['id', 'name', 'email'])
-            ->where('is_active', true)
-            ->whereNotNull('email')
-            ->where('email', '!=', '')
-            ->whereDoesntHave('emailNotificationLogs', function (Builder $query) use ($periodDate): void {
-                $query->where('notification_type', EmailNotificationLog::TYPE_MISSING_SERVICE_IMAGES)
-                    ->where('period_date', $periodDate);
-            })
-            ->whereHas('services', function (Builder $query) use ($periodStart, $periodEnd): void {
-                $this->applyMissingImagesServiceScope($query, $periodStart, $periodEnd);
-            })
-            ->with(['services' => function ($query) use ($periodStart, $periodEnd): void {
-                $this->applyMissingImagesServiceScope($query, $periodStart, $periodEnd)
-                    ->select([
-                        'id',
-                        'user_id',
-                        'title',
-                        'brand_id',
-                        'model_id',
-                        'published_at',
-                    ])
-                    ->with([
-                        'brandRel:id,name',
-                        'modelRel:id,name',
-                    ])
-                    ->orderBy('published_at')
-                    ->orderBy('id');
-            }])
-            ->orderBy('id');
-    }
-
-    private function applyMissingImagesServiceScope($query, Carbon $periodStart, Carbon $periodEnd)
-    {
-        return $query
-            ->where('status', 'active')
-            ->whereNotNull('published_at')
-            ->whereBetween('published_at', [$periodStart, $periodEnd])
-            ->where(function (Builder $query): void {
-                $imagesColumn = $query->getQuery()->getGrammar()->wrap('images');
-
-                $query->whereNull('images')
-                    ->orWhereRaw("CAST({$imagesColumn} AS CHAR) = ?", ['[]'])
-                    ->orWhereRaw("CAST({$imagesColumn} AS CHAR) = ?", [''])
-                    ->orWhereRaw("CAST({$imagesColumn} AS CHAR) = ?", ['null']);
-            });
-    }
-
-    private function reserveNotification(
-        User $user,
-        Collection $services,
-        Carbon $periodStart,
-        Carbon $periodEnd,
-        string $periodDate,
-    ): ?EmailNotificationLog {
-        try {
-            return EmailNotificationLog::create([
-                'user_id' => $user->id,
-                'notification_type' => EmailNotificationLog::TYPE_MISSING_SERVICE_IMAGES,
-                'period_date' => $periodDate,
-                'period_start' => $periodStart,
-                'period_end' => $periodEnd,
-                'service_ids' => $services->pluck('id')->values()->all(),
-                'service_count' => $services->count(),
-                'status' => EmailNotificationLog::STATUS_RESERVED,
-                'reserved_at' => now(),
-            ]);
-        } catch (QueryException $e) {
-            if ($this->isUniqueConstraintViolation($e)) {
-                return null;
+        $accounts = $listings = $failed = 0;
+        foreach ($users as $user) {
+            $ids = array_values(array_diff($user->services->modelKeys(), $emails->coveredIds($user)));
+            if (!$ids) {
+                continue;
             }
 
-            throw $e;
+            if ($dryRun) {
+                $this->line("DRY RUN: user #{$user->id}, ".count($ids).' anunțuri.');
+            } else {
+                try {
+                    $emails->reminder($user, $ids, $day);
+                } catch (UniqueConstraintViolationException) {
+                    // Another scheduler already reserved this user's daily reminder.
+                    continue;
+                } catch (Throwable $e) {
+                    report($e);
+                    $failed++;
+                    continue;
+                }
+            }
+            $accounts++;
+            $listings += count($ids);
         }
+
+        $this->info(sprintf('Missing image reminders %s for %s: %d users, %d services, %d failed.',
+            $dryRun ? 'DRY RUN' : 'scheduled', $day->toDateString(), $accounts, $listings, $failed));
+
+        return $failed ? self::FAILURE : self::SUCCESS;
     }
 
     private function resolvePeriodStart(): ?Carbon
@@ -218,15 +98,5 @@ class SendMissingServiceImageReminders extends Command
         }
 
         return $periodStart->startOfDay();
-    }
-
-    private function isUniqueConstraintViolation(QueryException $e): bool
-    {
-        $sqlState = (string) $e->getCode();
-        $message = $e->getMessage();
-
-        return str_starts_with($sqlState, '23')
-            || str_contains($message, 'Duplicate entry')
-            || str_contains($message, 'UNIQUE constraint failed');
     }
 }

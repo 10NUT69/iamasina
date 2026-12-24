@@ -59,6 +59,38 @@ final class ManualListingGalleryTest extends TestCase
             deleted_at TEXT, '.implode(' INTEGER, ', array_keys(Service::FEATURE_OPTIONS)).' INTEGER)');
     }
 
+    public function test_optional_account_receives_verification_and_publication_is_immediate(): void
+    {
+        auth()->logout();
+        DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, password TEXT,
+            email_verified_at DATETIME, user_type TEXT, is_active INTEGER DEFAULT 1, company_name TEXT,
+            cui TEXT, phone TEXT, county TEXT, city TEXT, address TEXT, created_at DATETIME, updated_at DATETIME)');
+        (require database_path('migrations/2026_05_30_080000_create_email_notification_logs_table.php'))->up();
+        (require database_path('migrations/2026_12_23_161000_schedule_account_emails.php'))->up();
+        $this->post(route('services.store'), self::LISTING + [
+            'email' => 'new@example.org', 'password' => 'test-password',
+        ])->assertSessionHas('success', fn ($message) => str_contains($message, 'Verifică emailul')
+            && str_contains($message, 'Poți adăuga fotografii'));
+        $user = User::firstOrFail();
+        $this->artisan('emails:send-pending')->assertSuccessful();
+        Notification::assertSentToTimes($user, \Illuminate\Auth\Notifications\VerifyEmail::class, 1);
+        Notification::assertNotSentTo($user, \App\Notifications\ServicePublishedConfirmation::class);
+        $this->assertDatabaseHas('email_notification_logs', [
+            'user_id' => $user->id, 'notification_type' => 'service_published',
+            'status' => 'waiting_verification', 'service_count' => 1,
+        ]);
+        self::assertSame('active', Service::firstOrFail()->status);
+    }
+
+    public function test_guest_without_account_gets_no_email_or_account_instructions(): void
+    {
+        auth()->logout();
+        DB::statement('ALTER TABLE services ADD COLUMN contact_name TEXT');
+        $this->post(route('services.store'), self::LISTING + ['email' => 'guest@example.org'])
+            ->assertSessionHas('success', 'Anunțul tău a fost publicat cu succes!');
+        Notification::assertNothingSent();
+    }
+
     public function test_empty_gallery_is_optional_and_only_bounded_diagnostics_are_logged(): void
     {
         $this->post(route('services.store'), self::LISTING)->assertSessionHas('success');
@@ -89,7 +121,8 @@ final class ManualListingGalleryTest extends TestCase
         self::assertSame(0, Service::count());
         Queue::assertNothingPushed();
         $this->post($url, self::LISTING + ['temporary_image_ids' => $ids, 'primary_image_index' => 1,
-            'photo_report' => ['missing' => '1', 'confirmed_empty' => '1']])->assertSessionHas('success');
+            'photo_report' => ['missing' => '1', 'confirmed_empty' => '1']])
+            ->assertSessionHas('success', fn ($message) => str_contains($message, 'în curs de procesare'));
         Queue::assertPushed(ProcessServiceImages::class, fn ($job) => count($job->pendingImages) === 2
             && str_ends_with($job->pendingImages[0], $ids[1]) && str_ends_with($job->pendingImages[1], $ids[0]));
         Log::shouldHaveReceived('info')->once()->with('Manual listing gallery report', [

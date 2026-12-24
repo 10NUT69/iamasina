@@ -14,14 +14,15 @@ class VerifyEmailController extends Controller
      */
     public function __invoke(EmailVerificationRequest $request): RedirectResponse
     {
-        if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
-        }
+        $user = $request->user();
+        $user->getConnection()->transaction(function () use ($user) {
+            $current = $user->newQuery()->lockForUpdate()->findOrFail($user->id);
+            abort_unless($current->email === $user->email, 403);
+            if (!$current->hasVerifiedEmail() && $current->markEmailAsVerified()) {
+                $current->getConnection()->afterCommit(fn () => event(new Verified($current)));
+            }
+        });
 
-        if ($request->user()->markEmailAsVerified()) {
-            event(new Verified($request->user()));
-        }
-
-        return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+        return redirect()->route('account.index')->with('success', 'Adresa de email a fost confirmată.');
     }
 }

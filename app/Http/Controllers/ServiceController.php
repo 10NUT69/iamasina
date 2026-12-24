@@ -12,7 +12,7 @@ use App\Models\Category;
 use App\Models\County;
 use App\Models\Locality;
 use App\Models\User;
-use App\Notifications\ServicePublishedConfirmation;
+use App\Services\AccountEmails;
 use App\Services\TemporaryServiceImages;
 use App\Support\DealerLocation;
 use App\Support\ListingHeading;
@@ -1560,15 +1560,12 @@ public function indexAutoPath(
     if ($newUser) {
         Auth::login($newUser);
         $request->session()->regenerate();
+        $newUser->sendEmailVerificationNotification();
     }
 
     $serviceOwner = Auth::user();
-    if ($serviceOwner && (int) $serviceOwner->id === (int) $service->user_id) {
-        try {
-            $serviceOwner->notify(new ServicePublishedConfirmation($service));
-        } catch (\Throwable $e) {
-            report($e);
-        }
+    if ($serviceOwner?->email && (int) $serviceOwner->id === (int) $service->user_id) {
+        rescue(fn () => app(AccountEmails::class)->publication($service));
     }
 
     $redirectUrl = $service->user_id
@@ -1576,12 +1573,22 @@ public function indexAutoPath(
         : route('cars.index');
     $metaEventId = (string) Str::uuid();
 
+    $message = 'Anunțul tău a fost publicat cu succes!';
+    if ($pendingImages) {
+        $message .= ' Fotografiile sunt în curs de procesare și vor apărea în scurt timp.';
+    } elseif ($service->user_id) {
+        $message .= ' Poți adăuga fotografii oricând din contul tău.';
+    }
+    if ($newUser) {
+        $message .= ' Verifică emailul, inclusiv dosarul Spam, pentru a confirma adresa noului cont.';
+    }
+
     return redirect()->to($redirectUrl)
         ->with('ga4_listing_published_event', true)
         ->with('meta_listing_published_event', [
             'meta_event_id' => $metaEventId,
         ])
-        ->with('success', 'Anunțul a fost trimis către aprobare. Îl procesăm și îl publicăm automat în scurt timp.');
+        ->with('success', $message);
 }
 
 private function logGalleryReport(Request $request, Service $service, string $action, int $submitted): void
@@ -2015,7 +2022,7 @@ private function ensureCurrentServiceModelInCarData(array &$carData, Service $se
     return redirect('/contul-meu?tab=' . $accountTab)
         ->with('success', $service->trashed()
             ? 'Anunțul dezactivat a fost actualizat.'
-            : 'Anunțul a fost trimis către aprobare. Îl procesăm și îl publicăm automat în scurt timp.');
+            : 'Anunțul a fost actualizat.');
 }
 
 private function saveGalleryDraft(Request $request, Service $service, array $validated, TemporaryServiceImages $temporaryImages): bool

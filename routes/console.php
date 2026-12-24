@@ -52,3 +52,6 @@ Schedule::command('dealer-feeds:sync')
     ->withoutOverlapping(10);
 
 Worker::popUsing('dealer-feeds-photos', fn ($pop) => app(DealerFeedQueuePriority::class)->popPhotos($pop));
+
+// Keep SMTP latency out of the web request and the existing feed and image schedules.
+Schedule::command('emails:send-pending')->everyMinute()->withoutOverlapping(30)->runInBackground();

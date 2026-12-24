@@ -2,16 +2,19 @@
 
 namespace App\Models;
 
+use App\Services\AccountEmails;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     use HasFactory, Notifiable;
 
@@ -89,6 +92,12 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        static::updating(function (User $user) {
+            if ($user->isDirty('email')) {
+                $user->email_verified_at = null;
+            }
+        });
+
         static::saving(function (User $user) {
             if (static::hasDealerTierColumn() && ! in_array($user->dealer_tier, self::DEALER_TIERS, true)) {
                 $user->dealer_tier = self::DEALER_TIER_STANDARD;
@@ -113,9 +122,20 @@ class User extends Authenticatable
         });
     }
 
-    /* ========================================
-     *        RELAȚIE FAVORITE
-     * ======================================== */
+    public function sendEmailVerificationNotification(): bool
+    {
+        if ($this->hasVerifiedEmail() || !$this->email || $this->is_active === false) {
+            return false;
+        }
+
+        return rescue(fn () => RateLimiter::attempt(
+            'verify-email:'.$this->id.':'.hash('sha256', $this->email),
+            1,
+            fn () => app(AccountEmails::class)->verification($this),
+            60
+        ), false);
+    }
+
     public function favorites()
     {
         return $this->hasMany(Favorite::class);

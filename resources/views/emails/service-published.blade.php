@@ -1,84 +1,34 @@
-<!DOCTYPE html>
-<html lang="ro">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Anunțul tău a fost publicat</title>
-</head>
-<body style="margin:0; padding:0; background:#f3f4f6; color:#1f2937; font-family:Arial, Helvetica, sans-serif;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f4f6; margin:0; padding:24px 12px;">
+@extends('emails.layout', ['actionInBody' => !$single])
+
+@section('body')
+    <p style="margin:0 0 16px">{{ $single ? 'Anunțul tău este vizibil pe iaAuto.ro.' : 'Anunțurile tale sunt vizibile pe iaAuto.ro.' }}</p>
+    @foreach($items as $item)
+        @if($item['photo'])
+            <a href="{{ $item['url'] }}"><img src="{{ $item['photo'] }}" width="532" alt="{{ $item['label'] }}" style="display:block;width:100%;height:auto;border-radius:10px"></a>
+        @endif
+        <div style="padding:14px 0;border-bottom:1px solid #e5e7eb">
+            <a href="{{ $item['url'] }}" style="color:#111827;text-decoration:none;font-size:17px;font-weight:bold">{{ $item['label'] }}</a>
+            @if($item['price'])
+                <strong style="color:#111827"> · {{ $item['price'] }}</strong>
+            @endif
+            <br>
+            @if($item['photos'])
+                {{ $item['photos'] === 1 ? 'O fotografie' : $item['photos'].($item['photos'] >= 20 ? ' de' : '').' fotografii' }}
+            @else
+                Fără poze · <a style="color:#b91c1c;font-weight:bold" href="{{ $item['edit'] }}">Adaugă poze</a>
+            @endif
+        </div>
+    @endforeach
+@endsection
+
+@section('after')
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:{{ $single ? 0 : 22 }}px;border:1px solid #b6e4cc;border-radius:12px;background:#effbf4">
         <tr>
-            <td align="center">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px; background:#ffffff; border-radius:12px; overflow:hidden; border:1px solid #e5e7eb;">
-                    <tr>
-                        <td style="padding:24px 28px; background:#111827;">
-                            <a href="{{ config('app.url') }}" style="color:#ffffff; text-decoration:none; font-size:20px; font-weight:700;">
-                                iaAuto.ro
-                            </a>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td style="padding:32px 28px;">
-                            <h1 style="margin:0 0 18px; color:#111827; font-size:22px; line-height:1.3;">
-                                Anunțul tău este publicat pe iaAuto.ro
-                            </h1>
-                            <p style="margin:0 0 10px; color:#374151; font-size:15px; line-height:1.6;">
-                                Salut{{ !empty($user->name) ? ', ' . $user->name : '' }},
-                            </p>
-                            <p style="margin:0 0 24px; color:#374151; font-size:15px; line-height:1.6;">
-                                Anunțul tău pentru <strong style="font-weight:700; color:#111827;">{{ $listingLabel }}</strong> a fost publicat cu succes pe iaAuto.ro.
-                            </p>
-                            <p style="margin:0 0 24px; color:#374151; font-size:15px; line-height:1.6;">
-                                Îl poți administra oricând din contul tău: poți modifica detaliile, adăuga poze sau reactualiza anunțul pentru o poziționare mai bună în listări.
-                            </p>
-
-                            <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
-                                <tr>
-                                    <td bgcolor="#C81424" style="border-radius:8px;">
-                                        <a href="{{ $accountUrl }}" style="display:inline-block; padding:13px 22px; color:#ffffff; text-decoration:none; font-size:15px; font-weight:700;">
-                                            Vezi anunțurile mele
-                                        </a>
-                                    </td>
-                                </tr>
-                            </table>
-
-                            <h2 style="margin:0 0 8px; color:#111827; font-size:16px; line-height:1.4;">
-                                Reactualizare gratuită
-                            </h2>
-                            <p style="margin:0 0 20px; color:#374151; font-size:15px; line-height:1.6;">
-                                Pe iaAuto.ro poți reactualiza gratuit anunțul pentru a-l aduce din nou mai sus în listă. Recomandăm să faci asta periodic, mai ales dacă anunțul este încă valabil.
-                            </p>
-
-                            <h2 style="margin:0 0 8px; color:#111827; font-size:16px; line-height:1.4;">
-                                Vrei mai multă vizibilitate?
-                            </h2>
-                            <p style="margin:0 0 24px; color:#374151; font-size:15px; line-height:1.6;">
-                                Distribuie linkul anunțului pe Facebook, WhatsApp sau în grupurile auto. Cu cât ajunge la mai mulți oameni, cu atât cresc șansele să fii contactat.
-                            </p>
-
-                            <p style="margin:0 0 24px; color:#374151; font-size:15px; line-height:1.6;">
-                                Mulțumim,<br>
-                                iaAuto.ro
-                            </p>
-
-                            <div style="padding-top:18px; border-top:1px solid #e5e7eb;">
-                                <p style="margin:0 0 8px; color:#6b7280; font-size:13px; line-height:1.5;">
-                                    Dacă butonul nu funcționează, copiază și deschide linkul de mai jos în browser:
-                                </p>
-                                <p style="margin:0; color:#6b7280; font-size:13px; line-height:1.5; word-break:break-all;">
-                                    <a href="{{ $accountUrl }}" style="color:#C81424;">{{ $accountUrl }}</a>
-                                </p>
-                            </div>
-                        </td>
-                    </tr>
-                    <tr>
-                        <td align="center" style="padding:18px 28px; background:#f9fafb; color:#6b7280; font-size:12px;">
-                            © {{ date('Y') }} iaAuto.ro. Toate drepturile rezervate.
-                        </td>
-                    </tr>
-                </table>
+            <td style="padding:18px;font:15px/1.55 Arial,sans-serif;color:#185238">
+                <strong style="display:block;font-size:18px;line-height:1.35;color:#105536">Urcă anunțul în listă, gratuit</strong>
+                <p style="margin:10px 0 14px">Revino zilnic în cont și apasă <strong>„Reactualizează”</strong> lângă anunț. Îl poți aduce printre cele mai recente chiar și <strong>de mai multe ori pe zi</strong>.</p>
+                <a href="{{ route('account.index', ['tab' => 'anunturi']) }}" style="display:inline-block;background:#137342;padding:10px 16px;border-radius:8px;color:#ffffff;text-decoration:none;font-weight:bold"><span style="font-size:19px;vertical-align:middle" aria-hidden="true">↻</span> &nbsp;Deschide anunțurile active</a>
             </td>
         </tr>
     </table>
-</body>
-</html>
+@endsection

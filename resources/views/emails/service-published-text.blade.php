@@ -1,21 +1,24 @@
-Anunțul tău este publicat pe iaAuto.ro
+{{ $heading }}
 
-Salut{{ !empty($user->name) ? ', ' . $user->name : '' }},
+Salut{{ $user->name ? ', '.$user->name : '' }}!
 
-Anunțul tău pentru {{ $listingLabel }} a fost publicat cu succes pe iaAuto.ro.
+{{ $single ? 'Anunțul tău este vizibil pe iaAuto.ro.' : 'Anunțurile tale sunt vizibile pe iaAuto.ro.' }}
 
-Îl poți administra oricând din contul tău: poți modifica detaliile, adăuga poze sau reactualiza anunțul pentru o poziționare mai bună în listări.
+@foreach($items as $item)
+{{ $item['label'] }}{{ $item['price'] ? ' · '.$item['price'] : '' }}
+{!! $item['url'] !!}
+@if(!$item['photos'])
+Fără poze · Adaugă poze
+{!! $item['edit'] !!}
+@else
+{{ $item['photos'] === 1 ? 'O fotografie' : $item['photos'].($item['photos'] >= 20 ? ' de' : '').' fotografii' }}
+@endif
 
-Vezi anunțurile mele:
-{{ $accountUrl }}
-
-Reactualizare gratuită
-Pe iaAuto.ro poți reactualiza gratuit anunțul pentru a-l aduce din nou mai sus în listă. Recomandăm să faci asta periodic, mai ales dacă anunțul este încă valabil.
-
-Vrei mai multă vizibilitate?
-Distribuie linkul anunțului pe Facebook, WhatsApp sau în grupurile auto. Cu cât ajunge la mai mulți oameni, cu atât cresc șansele să fii contactat.
+@endforeach
+Urcă anunțul în listă, gratuit
+Revino zilnic în cont și apasă „Reactualizează” lângă anunț. Îl poți aduce printre cele mai recente chiar și de mai multe ori pe zi.
+Deschide anunțurile active
+{!! route('account.index', ['tab' => 'anunturi']) !!}
 
 Mulțumim,
-iaAuto.ro
-
-© {{ date('Y') }} iaAuto.ro. Toate drepturile rezervate.
+Echipa iaAuto.ro

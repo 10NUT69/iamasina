@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\ServicePriceNormalizer;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\URL;
@@ -51,6 +52,12 @@ class AppServiceProvider extends ServiceProvider
                 ];
             }));
         });
+
+        VerifyEmail::toMailUsing(fn ($user, $url) => (new MailMessage)
+            ->subject('Confirmă adresa ta de email pe iaAuto.ro')
+            ->view(['html' => 'emails.verify', 'text' => 'emails.verify-text'], [
+                'user' => $user, 'url' => $url, 'minutes' => config('auth.verification.expire', 60),
+            ]));
 
         // Customizăm emailul de resetare parolă
         ResetPassword::toMailUsing(function ($notifiable, $token) {

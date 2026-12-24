@@ -557,8 +557,9 @@ document.addEventListener('DOMContentLoaded', function() {
     window.iaCombobox?.init(document);
 
     // ================== 1) WIZARD NAV ==================
-    let currentStep = 1;
     const totalSteps = 3;
+    const openGallery = @json(request()->query('pas') === 'poze');
+    let currentStep = openGallery ? totalSteps : 1;
     const steps = document.querySelectorAll('.step-content');
     const dots = document.querySelectorAll('.step-dot');
     const prevBtn = document.getElementById('prevBtn');
@@ -1133,7 +1134,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // init
     initCascadeFromSaved();
     if (!applyServerValidationErrors(serverValidationErrors)) {
-        updateStep();
+        updateStep({ scrollToStart: openGallery });
     }
 });
 </script>

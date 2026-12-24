@@ -161,6 +161,20 @@ class Service extends Model
         return $query->withoutTrashed()->where('status', 'active')->where('is_active', true);
     }
 
+    public function scopeManualForEmail(Builder $query): Builder
+    {
+        return $query->activeForAccount()
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('dealer_feed_listings')
+                ->whereColumn('dealer_feed_listings.service_id', 'services.id'));
+    }
+
+    public function scopeMissingPhotosForEmail(Builder $query, \DateTimeInterface $start, \DateTimeInterface $end): Builder
+    {
+        return $query->manualForEmail()->whereBetween('published_at', [$start, $end])
+            ->where(fn ($q) => $q->whereNull('images')
+                ->orWhereRaw('CAST(images AS CHAR) IN (?, ?, ?)', ['[]', '', 'null']));
+    }
+
     public function scopeInactiveForAccount(Builder $query): Builder
     {
         return $query->withTrashed()->where(function (Builder $states) {

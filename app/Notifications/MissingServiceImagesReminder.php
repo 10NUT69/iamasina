@@ -26,6 +26,7 @@ class MissingServiceImagesReminder extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         $serviceCount = $this->services->count();
+        $items = $this->listingItems();
 
         return (new MailMessage)
             ->subject($serviceCount === 1
@@ -38,8 +39,10 @@ class MissingServiceImagesReminder extends Notification
                 'user' => $notifiable,
                 'services' => $this->services,
                 'serviceCount' => $serviceCount,
-                'listingItems' => $this->listingItems(),
-                'accountUrl' => route('account.index', ['tab' => 'anunturi']),
+                'listingItems' => $items,
+                'heading' => $serviceCount === 1 ? 'Adaugă poze la anunțul tău' : 'Adaugă poze la anunțurile tale',
+                'action' => $serviceCount === 1 ? 'Adaugă poze' : 'Vezi anunțurile mele',
+                'actionUrl' => $serviceCount === 1 ? $items[0]['editUrl'] : route('account.index', ['tab' => 'anunturi']),
                 'periodLabel' => $this->periodStart->format('d.m.Y'),
             ]);
     }
@@ -54,7 +57,7 @@ class MissingServiceImagesReminder extends Notification
         return $this->services
             ->map(fn (Service $service): array => [
                 'label' => $this->listingLabel($service),
-                'editUrl' => route('services.edit', $service->id),
+                'editUrl' => route('services.edit', ['id' => $service->id, 'pas' => 'poze']),
                 'publishedAt' => $service->published_at?->format('d.m.Y H:i'),
             ])
             ->values()

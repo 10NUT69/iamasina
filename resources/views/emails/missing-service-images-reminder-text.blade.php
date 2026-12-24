@@ -1,21 +1,21 @@
-Anunțurile cu poze primesc mai multă atenție
+{{ $heading }}
 
-Salut{{ !empty($user->name) ? ', ' . $user->name : '' }},
+Salut{{ $user->name ? ', '.$user->name : '' }}!
 
-Am observat că pe {{ $periodLabel }} ai publicat {{ $serviceCount === 1 ? 'un anunț fără poze' : $serviceCount . ' anunțuri fără poze' }} pe iaAuto.ro.
+{{ $serviceCount === 1 ? 'Anunțul publicat pe '.$periodLabel.' încă nu are fotografii.' : 'Ai '.$serviceCount.' anunțuri publicate pe '.$periodLabel.' care încă nu au fotografii.' }}
 
-Pozele îi ajută pe cumpărători să vadă mai repede starea mașinii și cresc șansele să fii contactat.
+Pozele din exterior, din interior și de la bord îi ajută pe cumpărători să vadă starea mașinii.
 
 @foreach($listingItems as $item)
-- {{ $item['label'] }}@if(!empty($item['publishedAt'])) (publicat: {{ $item['publishedAt'] }})@endif
+{{ $item['label'] }} · {{ $item['publishedAt'] }}
+Adaugă poze
+{!! $item['editUrl'] !!}
+
 @endforeach
+@if($serviceCount > 1)
+{{ $action }}
+{!! $actionUrl !!}
 
-Adaugă poze în cont:
-{{ $accountUrl }}
-
-Recomandarea noastră este să adaugi poze clare din exterior, interior și bord. Un anunț complet inspiră mai multă încredere.
-
+@endif
 Mulțumim,
-iaAuto.ro
-
-© {{ date('Y') }} iaAuto.ro. Toate drepturile rezervate.
+Echipa iaAuto.ro
