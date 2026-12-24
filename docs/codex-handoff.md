@@ -26,6 +26,10 @@ Use this file to keep Codex context synchronized between machines. Commit and pu
 
 ## Latest Changes
 
+- 2026-12-24 — Updated resources/css/cookie-consent.css to dock the desktop cookie banner across the bottom of the viewport at the existing 850px width and 465px height breakpoint. It shows three scrollable lines alongside equal accept and reject buttons with preferences below. Mobile styling and consent behavior are unchanged.
+
+  Verified the Node 22 Vite build and PHP 8.3 SQLite test suite (59 tests, 595 assertions). Offline Chrome with simulated tags measured a 125px bar across tested desktop widths from 850 to 1920px. The opening sentence wraps on narrower windows. Scrolling and returning to the start left the buttons in place. The 1536×724 screenshot matched the approved preview exactly. Both 390×844 mobile screenshots matched the previous version before and after scrolling. Rebuild frontend assets on release. No migration, environment change or deployment performed.
+
 - 2026-12-24 — Restyled the cookie banner in the Blade component and resources/css/cookie-consent.css, imported from app.css. The charcoal panel has a red shield, the requested opening sentence without emoji, equally prominent accept and refuse buttons and a link to the cookie policy. Updated the policy labels and consent test. On phones the text scrolls independently with a button to advance or return to the start. Consent choices, storage and tag rules are unchanged.
 
   Verified the local Vite build on Node 22 and 59 PHPUnit tests with 595 assertions on PHP 8.3 and in-memory SQLite. Chrome used the rendered Blade banner and compiled CSS offline with simulated Google and Meta scripts. The first sentence fit one line at tested desktop widths from 850 to 1920 px and three lines at 390 px. No environment changes. Include the new stylesheet in the release, rebuild assets and clear compiled views. Check real devices, browser zoom and the live consent setup described below before release.

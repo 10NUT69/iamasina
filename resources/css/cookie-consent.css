@@ -1,4 +1,7 @@
 #cookie-consent-banner {
+    --ia-consent-background:
+        radial-gradient(ellipse 280px 170px at 0 0, #c914242b, transparent 82%),
+        linear-gradient(120deg, #222328, #17181c);
     padding: 0 10px max(10px, env(safe-area-inset-bottom));
     color: #fff;
     font: 14px/1.5 "Segoe UI", Arial, sans-serif;
@@ -14,9 +17,7 @@
     padding: 13px 15px 3px;
     border: 1px solid #ffffff0f;
     border-radius: 20px;
-    background:
-        radial-gradient(ellipse 280px 170px at 0 0, #c914242b, transparent 82%),
-        linear-gradient(120deg, #222328, #17181c);
+    background: var(--ia-consent-background);
     box-shadow: 0 12px 44px #10090d42, 0 1px 5px #10090d26, inset 0 1px 0 #ffffff17;
 }
 
@@ -123,24 +124,39 @@
 }
 
 @media (min-width: 850px) and (min-height: 465px) {
-    #cookie-consent-banner { padding: 0 20px 20px; }
+    #cookie-consent-banner {
+        padding: 0;
+        background: var(--ia-consent-background);
+        box-shadow: 0 -4px 26px #10090d22, inset 0 1px 0 #ffffff17;
+        pointer-events: auto;
+    }
+
     .ia-consent-inner {
         display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(268px, 23vw, 340px);
         align-items: center;
-        padding: 20px 22px;
-        gap: 14px;
+        gap: 32px;
+        max-width: 1536px;
+        padding: 13px 32px;
+        border: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
     }
-    .ia-consent-heading { font-size: 20px; gap: 12px; }
-    .ia-consent-policy, #cookie-consent-more { display: none; }
-    .ia-consent-description { margin: 10px 0 0; }
-    #cookie-consent-info { max-height: none; overflow: visible; padding: 0; }
-    #cookie-consent-info p + p { margin-top: .6em; }
-    .ia-consent-choices { grid-template-columns: repeat(3, 1fr); gap: 9px; }
-    #cookie-consent-settings { background: #ffffff08; }
-}
 
-/* Keep the full width for the introduction until the actions fit alongside it. */
-@media (min-width: 1150px) and (min-height: 465px) {
-    .ia-consent-inner { grid-template-columns: 1fr 250px; gap: 32px; }
-    .ia-consent-choices { grid-template-columns: 1fr; }
+    .ia-consent-heading { font-size: 18px; }
+    .ia-consent-icon { width: 30px; height: 30px; border-radius: 10px; }
+    .ia-consent-policy { display: none; }
+    .ia-consent-description { margin: 6px 0 0; }
+    #cookie-consent-info { padding-right: 42px; }
+    #cookie-consent-more {
+        right: 0;
+        bottom: 15px;
+        height: 32px;
+        border-radius: 50%;
+        background: #ffffff0b;
+    }
+
+    .ia-consent-choices { grid-template-columns: 1fr 1fr; gap: 7px 10px; }
+    #cookie-consent-settings { grid-column: span 2; background: #ffffff08; }
 }
