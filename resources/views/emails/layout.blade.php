@@ -20,7 +20,9 @@
                 <tr>
                     <td style="padding:24px;font:15px/1.6 Arial,sans-serif;color:#364152;overflow-wrap:anywhere">
                         <h1 style="font-size:23px;line-height:1.25;color:#111827;margin:0 0 18px">{{ $heading }}</h1>
-                        <p style="margin:0 0 10px">Salut{{ !empty($user->name) ? ', '.$user->name : '' }}!</p>
+                        @unless($hideGreeting ?? false)
+                            <p style="margin:0 0 10px">Salut{{ !empty($user->name) ? ', '.$user->name : '' }}!</p>
+                        @endunless
                         @yield('body')
                         @unless($actionInBody ?? false)
                             <table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0">

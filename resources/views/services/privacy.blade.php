@@ -11,9 +11,10 @@
                 Politica de confidențialitate
             </h1>
             <p class="text-sm md:text-base text-gray-600 dark:text-gray-300 max-w-3xl">
-                Respectăm confidențialitatea utilizatorilor și păstrăm datele la minimumul necesar pentru funcționarea
-                platformei, publicarea anunțurilor și protejarea conturilor.
+                Platforma iaAuto este administrată de 10NUT, persoană fizică din România.
+                Ne poți contacta la <a class="underline" href="mailto:contact@iaauto.ro">contact@iaauto.ro</a>.
             </p>
+            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Actualizată la 24.12.2026</p>
         </header>
 
         <section class="space-y-4 md:space-y-5 mb-8">
@@ -39,27 +40,81 @@
 
             <article class="bg-white dark:bg-[#18181B] rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-4 md:p-5">
                 <h2 class="text-base md:text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">
-                    3. Stocare și securitate
+                    3. Statistici interne
+                </h2>
+                <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+                    Separat de Google și Meta, serverul iaAuto înregistrează vizite pentru a măsura traficul, paginile
+                    accesate și sursele vizitelor. Datele pot include adresa IP, data și ora, calea paginii, domeniul
+                    de proveniență, informații despre browser și dispozitiv și, când ești autentificat, identificatorul
+                    contului. Folosim IP-ul pentru a estima numărul de vizitatori distincți. Dacă este activată
+                    localizarea aproximativă, IP-ul poate fi transmis serviciului IP-API pentru determinarea țării și orașului.
+                    Aceste statistici interne funcționează independent de opțiunile din banner.
+                </p>
+            </article>
+
+            <article class="bg-white dark:bg-[#18181B] rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-4 md:p-5">
+                <h2 class="text-base md:text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">
+                    4. Măsurarea vizitelor și publicitatea
+                </h2>
+                <div class="space-y-3 text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+                    <p>
+                        Pe paginile publice folosim Google Analytics 4 cu Google Consent Mode v2 în modul avansat.
+                        Înainte să alegi și dacă refuzi cookie-urile opționale, Google poate primi semnale fără aceste
+                        cookie-uri pentru estimarea traficului. Pot fi transmise pagina, sursa vizitei, ora, starea
+                        acordului și informații despre browser. Conectarea la serverele Google implică și transmiterea
+                        adresei IP în cadrul conexiunii.
+                    </p>
+                    <p>
+                        <strong>Cu acordul pentru Analytics</strong>, Google poate folosi identificatori din cookie-uri
+                        pentru analiza vizitelor și sesiunilor. <strong>Cu acordul pentru Marketing</strong>, Google și
+                        Meta pot folosi date despre activitatea pe site și identificatori publicitari pentru măsurarea
+                        campaniilor și personalizarea reclamelor. Meta Pixel se încarcă doar cu acordul pentru Marketing.
+                    </p>
+                    <p>
+                        Când publici un anunț, putem raporta publicarea către Google dacă ai acceptat Analytics și către
+                        Meta dacă ai acceptat Marketing. Evenimentul nu include datele completate în formular.
+                        Paginile de autentificare, resetare a parolei și confirmare a adresei nu încarcă aceste instrumente.
+                    </p>
+                    <p>
+                        Poți schimba sau retrage acordul oricând din
+                        <button type="button" class="font-semibold underline" onclick="window.openCookieSettings()">Setări cookies</button>.
+                        Retragerea se aplică pentru viitor. Găsești detalii în
+                        <a class="font-semibold underline" href="{{ route('page.cookies') }}">Politica de cookies</a>,
+                        în <a class="font-semibold underline" href="https://policies.google.com/privacy?hl=ro" rel="noreferrer">politica Google</a>
+                        și în <a class="font-semibold underline" href="https://www.facebook.com/privacy/policy/" rel="noreferrer">politica Meta</a>.
+                    </p>
+                </div>
+            </article>
+
+            <article class="bg-white dark:bg-[#18181B] rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-4 md:p-5">
+                <h2 class="text-base md:text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">
+                    5. Stocare și furnizori
                 </h2>
                 <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
                     Datele sunt stocate pe serverele folosite pentru găzduirea iaAuto și pe serviciile necesare
                     funcționării platformei, precum e-mailul tranzacțional sau procesarea imaginilor.
+                    Furnizorii externi pot prelucra date și în afara Spațiului Economic European.
+                    Durata păstrării datelor despre utilizatori și evenimente în Google Analytics depinde
+                    de setările proprietății iaAuto. Poți solicita detalii despre păstrarea datelor și
+                    garanțiile aplicabile transferurilor la adresa de contact de mai jos.
                 </p>
             </article>
 
             <article class="bg-white dark:bg-[#18181B] rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-4 md:p-5">
                 <h2 class="text-base md:text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">
-                    4. Drepturile tale
+                    6. Drepturile tale
                 </h2>
                 <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
-                    Poți solicita acces la datele tale, corectarea informațiilor greșite, ștergerea anunțurilor sau a
-                    contului, în limitele legislației aplicabile.
+                    Poți cere acces la date, rectificarea, ștergerea, restricționarea prelucrării sau portabilitatea datelor
+                    și te poți opune prelucrării în condițiile legii. Poți solicita și ștergerea anunțurilor sau a contului.
+                    Ai dreptul să depui o plângere la
+                    <a class="font-semibold underline" href="https://www.dataprotection.ro/" rel="noreferrer">ANSPDCP</a>.
                 </p>
             </article>
 
             <article class="bg-white dark:bg-[#18181B] rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 p-4 md:p-5">
                 <h2 class="text-base md:text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">
-                    5. Contact pentru date personale
+                    7. Contact pentru date personale
                 </h2>
                 <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
                     Pentru întrebări legate de datele tale sau pentru exercitarea drepturilor menționate mai sus, scrie la

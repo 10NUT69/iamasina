@@ -389,6 +389,8 @@ class AdminDashboardController extends Controller
 
         return $query
             ->where('url', 'not like', '/panou-secret%')
+            ->where('url', 'not like', '/reset-password/%')
+            ->where('url', 'not like', '/verify-email/%')
             ->where('url', 'not like', '/profile/%')
             ->where('url', 'not like', '/mesaje%')
             ->where('url', 'not like', '/mesaje/status/%')

@@ -13,12 +13,12 @@
         </h1>
 
         <p class="text-sm md:text-base text-gray-600 dark:text-gray-300 max-w-3xl text-justify">
-            Această pagină explică modul în care iaAuto folosește cookie-uri și tehnologii similare pentru funcționarea site-ului,
-            pentru analiză și, doar cu acordul tău, pentru activități de marketing sau măsurare a campaniilor.
+            Poți folosi iaAuto și dacă refuzi cookie-urile opționale. Pe paginile publice, Google poate primi
+            semnale de măsurare fără cookie-uri înainte să alegi și după un refuz. Mai jos explicăm ce înseamnă fiecare opțiune.
         </p>
 
         <p class="mt-2 text-[11px] text-gray-400 dark:text-gray-500 text-justify">
-            Ultima actualizare: 11.05.2026
+            Actualizată la 24.12.2026
         </p>
     </header>
 
@@ -49,24 +49,25 @@
                 <div class="rounded-xl border border-gray-100 dark:border-gray-800 p-3">
                     <h3 class="font-bold text-gray-900 dark:text-gray-100">Cookie-uri necesare</h3>
                     <p class="mt-1 text-justify">
-                        Sunt active mereu și sunt folosite pentru funcționarea site-ului, securitate, sesiune, autentificare, protecție CSRF,
-                        salvarea preferinței privind cookie-urile și alte funcționalități de bază. Acestea nu pot fi dezactivate din panoul de setări.
+                        Mențin sesiunea și autentificarea și protejează formularele împotriva cererilor neautorizate.
+                        Acestea rămân active indiferent de opțiunile din banner.
                     </p>
                 </div>
 
                 <div class="rounded-xl border border-gray-100 dark:border-gray-800 p-3">
                     <h3 class="font-bold text-gray-900 dark:text-gray-100">Cookie-uri de analytics</h3>
                     <p class="mt-1 text-justify">
-                        Ne pot ajuta să înțelegem cum este folosit site-ul, ce pagini sunt vizitate și unde putem îmbunătăți experiența. Acestea se încarcă doar dacă alegi
-                        să permiți categoria Analytics.
+                        Dacă alegi Analytics, Google Analytics 4 poate citi și scrie cookie-uri precum <code>_ga</code> și
+                        <code>_ga_*</code> pentru a distinge vizitele și sesiunile. Putem măsura și publicarea cu succes a unui anunț.
                     </p>
                 </div>
 
                 <div class="rounded-xl border border-gray-100 dark:border-gray-800 p-3">
                     <h3 class="font-bold text-gray-900 dark:text-gray-100">Cookie-uri de marketing</h3>
                     <p class="mt-1 text-justify">
-                        Pot fi folosite ulterior pentru măsurarea campaniilor sau integrarea unor instrumente precum Google Ads ori Facebook Pixel. Acestea se încarcă doar
-                        dacă alegi să permiți categoria Marketing.
+                        Dacă accepți Marketing, permitem folosirea cookie-urilor publicitare, a datelor pentru publicitate și
+                        personalizarea reclamelor prin Google. Meta Pixel se încarcă numai cu acest acord și poate utiliza
+                        identificatori precum <code>_fbp</code> și <code>_fbc</code> pentru a măsura campaniile.
                     </p>
                 </div>
             </div>
@@ -78,12 +79,16 @@
             </h2>
 
             <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed text-justify">
-                La prima vizită, afișăm un banner discret prin care poți accepta toate cookie-urile, refuza cookie-urile opționale sau personaliza preferințele.
-                Alegerea ta este salvată local în browser, sub cheia <strong>iaauto_cookie_consent</strong>, pentru a nu afișa bannerul la fiecare vizită.
+                În banner poți alege „Accept toate”, „Refuz toate” sau „Administrează preferințele”. În setări, Analytics și Marketing sunt opțiuni separate.
+                Salvăm alegerea și data ei în memoria locală a browserului (<code>localStorage</code>), sub cheia
+                <code class="break-all">iaauto_cookie_consent</code>, până când schimbi opțiunile sau ștergi datele site-ului.
+                Dacă browserul blochează stocarea, alegerea poate fi cerută din nou.
             </p>
 
             <p class="mt-2 text-sm text-gray-700 dark:text-gray-300 leading-relaxed text-justify">
-                Poți modifica oricând preferințele folosind butonul <strong>Setări cookies</strong> din footer.
+                Poți retrage acordul oricând din <strong>Setări cookies</strong>, în josul paginii.
+                Actualizăm permisiunile și încercăm să ștergem cookie-urile opționale cunoscute pentru categoria dezactivată.
+                Poți șterge și manual datele site-ului. Retragerea nu șterge automat datele transmise anterior.
             </p>
 
             <button type="button"
@@ -95,17 +100,25 @@
 
         <article class="bg-white dark:bg-[#18181B] rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-4 md:p-5">
             <h2 class="text-base md:text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">
-                4. Exemple de tehnologii care pot fi folosite
+                4. Ce se transmite către Google și Meta
             </h2>
 
             <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed text-justify">
-                În prezent, site-ul este pregătit să încarce instrumente de analytics sau marketing doar după consimțământ. În funcție de configurarea activă,
-                pot fi folosite servicii precum Google Analytics, Google Ads sau Facebook Pixel, dar numai pentru categoriile pe care le-ai acceptat.
+                Folosim <strong>Google Consent Mode v2 în modul avansat</strong>. Pe paginile publice măsurate, eticheta Google
+                se poate încărca înainte să alegi. Inițial, toate permisiunile opționale sunt refuzate. Dacă ai salvat deja
+                o alegere, o aplicăm înainte de măsurarea paginii.
             </p>
 
             <p class="mt-2 text-sm text-gray-700 dark:text-gray-300 leading-relaxed text-justify">
-                Dacă aceste servicii sunt activate, ele pot primi informații tehnice precum pagina vizitată, browserul, dispozitivul, interacțiuni de bază sau identificatori
-                generați de serviciile respective, conform propriilor politici.
+                <strong>Dacă nu alegi nimic sau refuzi toate opțiunile</strong>, Google poate primi semnale fără cookie-uri
+                de analiză sau publicitate. Acestea pot include starea acordului, ora, pagina vizitată, sursa vizitei
+                și informații despre browser. Google le poate folosi pentru estimări statistice. Meta Pixel rămâne inactiv.
+            </p>
+            <p class="mt-2 text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+                Cu acordul pentru Marketing, Meta poate primi informații despre vizualizarea paginilor publice și publicarea
+                unui anunț. Poți consulta și explicațiile oferite de
+                <a class="font-semibold underline" href="https://policies.google.com/technologies/partner-sites?hl=ro" rel="noreferrer">Google</a> și
+                <a class="font-semibold underline" href="https://www.facebook.com/privacy/policies/cookies/" rel="noreferrer">Meta</a>.
             </p>
         </article>
 

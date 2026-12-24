@@ -3,6 +3,10 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
+use Illuminate\Support\Facades\URL;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -26,4 +30,23 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->dontFlash(['api_token']);
+
+        $exceptions->render(function (InvalidSignatureException|AccessDeniedHttpException $error, Request $request) {
+            if (!$request->routeIs('verification.verify') || $request->expectsJson()) {
+                return null;
+            }
+
+            if ($error instanceof InvalidSignatureException) {
+                $reason = URL::hasCorrectSignature($request) && !URL::signatureHasNotExpired($request)
+                    ? 'expired' : 'invalid';
+            } else {
+                $reason = (string) $request->route('id') !== (string) $request->user()?->getKey()
+                    ? 'wrong-account' : 'invalid';
+            }
+
+            return response()->view('auth.verification-error', ['reason' => $reason], 403, [
+                'Cache-Control' => 'private, no-store',
+                'Referrer-Policy' => 'no-referrer',
+            ]);
+        });
     })->create();

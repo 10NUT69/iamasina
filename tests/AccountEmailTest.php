@@ -88,6 +88,8 @@ final class AccountEmailTest extends TestCase
         self::assertStringNotContainsString('audi-a4-2"', $html);
         self::assertStringContainsString(route('services.edit', 4).'?pas=poze', $html);
         self::assertStringNotContainsString(route('services.edit', 1), $html);
+        self::assertStringContainsString('Reactualizează', $html);
+        self::assertSame(2, substr_count($html, 'href="'.route('account.index', ['tab' => 'anunturi']).'"'));
     }
 
     public function test_verification_releases_only_recent_publications_and_displays_the_cover(): void
@@ -154,6 +156,7 @@ final class AccountEmailTest extends TestCase
 
     public function test_registration_resend_link_and_change_of_address(): void
     {
+        $this->withoutVite();
         $this->post(route('register'), [
             'user_type' => 'individual', 'name' => 'Test', 'email' => 'test@example.org',
             'password' => 'demo-password', 'password_confirmation' => 'demo-password',
@@ -177,7 +180,9 @@ final class AccountEmailTest extends TestCase
             'name' => 'Test', 'email' => 'new@example.org', 'user_type' => 'individual',
         ])->assertOk()->assertJson(['email_changed' => true]);
         self::assertFalse($user->refresh()->hasVerifiedEmail());
-        $this->actingAs($user)->get($url)->assertForbidden();
+        $this->actingAs($user)->get($url)->assertForbidden()
+            ->assertSeeText('Linkul de confirmare nu este valid')
+            ->assertDontSeeText('Ești autentificat în alt cont');
         $this->artisan('emails:send-pending')->assertSuccessful();
         Notification::assertSentToTimes($user, VerifyEmail::class, 3);
     }
@@ -191,19 +196,44 @@ final class AccountEmailTest extends TestCase
             'name' => 'Dealer', 'company_name' => 'Test Auto', 'email' => 'dealer@example.org', 'phone' => '12345',
         ])->assertSessionHas('success');
         $this->artisan('emails:send-pending')->assertSuccessful();
-        Notification::assertSentToTimes(User::where('user_type', 'dealer')->firstOrFail(), VerifyEmail::class, 1);
+        $dealer = User::where('user_type', 'dealer')->firstOrFail();
+        Notification::assertSentToTimes($dealer, VerifyEmail::class, 1);
+        $mail = Notification::sent($dealer, VerifyEmail::class)->sole()->toMail($dealer);
+        foreach ([(string) $mail->render(), view($mail->view['text'], $mail->data())->render()] as $body) {
+            self::assertStringContainsString('Anunțurile parcului tău', $body);
+            self::assertStringNotContainsString('Cauți o mașină?', $body);
+        }
     }
 
     public function test_verification_is_bound_to_the_account_and_expires(): void
     {
+        $this->withoutVite();
         $user = $this->account();
         $url = (new VerifyEmail)->toMail($user)->viewData['url'];
         $other = User::create(['name' => 'Other', 'email' => 'other@example.org', 'user_type' => 'individual']);
-        $this->actingAs($other)->get($url)->assertForbidden();
+        $this->actingAs($other)->get($url)->assertForbidden()
+            ->assertSeeText('Ești autentificat în alt cont')
+            ->assertSeeText('Acest link de confirmare aparține unui alt cont iaAuto.ro. Autentifică-te în contul pentru care ai primit emailul.')
+            ->assertDontSeeText('This action is unauthorized')
+            ->assertDontSee($user->email)->assertDontSee('<button', false)->assertDontSee('<form', false);
+        $this->assertAuthenticatedAs($other);
         $this->travel(61)->minutes();
-        $this->actingAs($user)->get($url)->assertForbidden();
+        $this->actingAs($user)->get($url)->assertForbidden()
+            ->assertSeeText('Linkul de confirmare a expirat')
+            ->assertSeeText('Retrimite emailul')
+            ->assertDontSeeText('Invalid signature');
+        $this->get($url.'&extra=1')->assertForbidden()
+            ->assertSeeText('Linkul de confirmare nu este valid')
+            ->assertDontSeeText('Linkul de confirmare a expirat');
+        $this->getJson($url)->assertForbidden()->assertJsonStructure(['message']);
         self::assertFalse($user->refresh()->hasVerifiedEmail());
         self::assertFalse($other->refresh()->hasVerifiedEmail());
+        self::assertSame(0, Email::count());
+        $this->post(route('verification.send'))->assertSessionHas('success');
+        $this->artisan('emails:send-pending')->assertSuccessful();
+        $fresh = Notification::sent($user, VerifyEmail::class)->sole()->toMail($user)->viewData['url'];
+        $this->get($fresh)->assertRedirect(route('account.index'));
+        self::assertTrue($user->refresh()->hasVerifiedEmail());
     }
 
     public function test_unverified_publications_expire_and_disabled_accounts_cannot_receive_mail(): void
@@ -331,8 +361,13 @@ final class AccountEmailTest extends TestCase
         self::assertSame(1, $emails->sendDue());
         $verification = $transport->messages()->sole()->getOriginalMessage();
         self::assertStringContainsString('Confirmă adresa', $verification->getHtmlBody());
-        self::assertStringContainsString('Bine ai venit pe iaAuto.ro!', $verification->getHtmlBody());
-        self::assertStringContainsString('Bine ai venit pe iaAuto.ro!', $verification->getTextBody());
+        foreach ([$verification->getHtmlBody(), $verification->getTextBody()] as $body) {
+            self::assertStringContainsString('Bine ai venit, Test!', $body);
+            self::assertStringNotContainsString('Salut, Test!', $body);
+            self::assertStringContainsString('Cauți o mașină?', $body);
+            self::assertStringContainsString('Vinzi o mașină?', $body);
+            self::assertStringNotContainsString('fotografii', $body);
+        }
         self::assertStringContainsString('iaauto-logo-email.png', $verification->getHtmlBody());
         preg_match('~https?://\S+/verify-email/\S+~', $verification->getTextBody(), $url);
         $this->actingAs($user)->get($url[0])->assertRedirect(route('account.index'));

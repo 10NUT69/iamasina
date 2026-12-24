@@ -5,6 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#CC2E2E">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @php
+        // Only public content gets automatic page views. New routes are private by default.
+        $publicMeasurement = request()->routeIs(
+            'services.index', 'cars.index', 'brand.index', 'brand.model.index',
+            'brand.model.county.index', 'brand.model.city.index', 'service.show.car',
+            'category.index', 'category.location', 'service.show', 'dealers.*',
+            'page.about', 'page.dealers', 'page.contact', 'page.blog', 'page.terms', 'page.privacy', 'page.cookies'
+        );
+        $publishedHere = (request()->routeIs('cars.index')
+            || (request()->routeIs('account.index') && request()->query() === ['tab' => 'anunturi']))
+            && session('ga4_listing_published_event') === true;
+    @endphp
+    @if(request()->routeIs('password.reset', 'verification.*'))
+        <meta name="referrer" content="no-referrer">
+    @endif
 
     <title>@yield('meta_title', view()->hasSection('title') ? view()->getSection('title') . ' - iaAuto' : 'Anunțuri auto de vânzare - iaAuto')</title>
     <meta name="description" content="@yield('meta_description', 'Găsește rapid mașina potrivită pe iaAuto. Anunțuri auto curate de la proprietari și parcuri auto din toată țara.')">
@@ -283,7 +298,7 @@
                         <button type="button"
                                 onclick="window.openCookieSettings && window.openCookieSettings()"
                                 class="px-3 py-1 rounded-full bg-gray-100/80 dark:bg-[#18181B] text-[11px] hover:bg-[#C81424] hover:text-white transition">
-                            Setari cookies
+                            Setări cookies
                         </button>
                     @endunless
                     <a href="{{ route('page.privacy') }}"
@@ -301,28 +316,15 @@
     </footer>
 
     @unless(request()->routeIs('page.contract-auto'))
-        <x-cookie-consent />
+        <x-cookie-consent :public-page="$publicMeasurement" :published="$publishedHere" />
     @endunless
 
-    @if(session('ga4_listing_published_event') === true)
+    @if($publishedHere)
         <script>
             (function () {
-                const storageKey = 'iaauto_cookie_consent';
                 const analyticsId = @json(config('services.google.analytics_id'));
                 let sent = false;
                 let canceled = false;
-                let analyticsConsentActive = hasStoredAnalyticsConsent();
-
-                function hasStoredAnalyticsConsent() {
-                    try {
-                        const stored = localStorage.getItem(storageKey);
-                        const consent = stored ? JSON.parse(stored) : null;
-
-                        return Boolean(consent && consent.analytics);
-                    } catch (error) {
-                        return false;
-                    }
-                }
 
                 function removeListeners() {
                     window.removeEventListener('iaauto:cookie-consent-applied', handleCookieConsentApplied);
@@ -332,7 +334,6 @@
 
                 function canSendGa4Event() {
                     return Boolean(analyticsId)
-                        && Boolean(analyticsConsentActive || hasStoredAnalyticsConsent())
                         && Boolean(window.iaAutoAnalytics?.isReady?.())
                         && typeof window.gtag === 'function';
                 }
@@ -370,11 +371,7 @@
 
                     const detail = event.detail || {};
 
-                    if (detail.analytics === true) {
-                        analyticsConsentActive = true;
-                    }
-
-                    if (detail.source && detail.source !== 'stored' && detail.analytics === false) {
+                    if (detail.analytics === false) {
                         canceled = true;
                         removeListeners();
                         return;
@@ -409,7 +406,7 @@
             ? ($metaListingPublishedEvent['meta_event_id'] ?? null)
             : null;
     @endphp
-    @if(is_string($metaListingPublishedEventId) && $metaListingPublishedEventId !== '')
+    @if($publishedHere && is_string($metaListingPublishedEventId) && $metaListingPublishedEventId !== '')
         <script>
             (function () {
                 const metaEventId = @json($metaListingPublishedEventId);
@@ -448,7 +445,7 @@
                     }
 
                     const detail = event.detail || {};
-                    if (detail.source && detail.source !== 'stored' && detail.marketing === false) {
+                    if (detail.marketing === false) {
                         canceled = true;
                         removeListeners();
                         return;
