@@ -67,6 +67,7 @@
                             <div>
                                 <p class="font-semibold text-slate-900">{{ $source->dealer->company_name ?: $source->dealer->name }}</p>
                                 <p class="text-slate-600">{{ $profiles[$source->profile]['label'] ?? $source->profile }} · {{ $source->name }}</p>
+                                @include('admin.dealer-feeds.automatic-status', ['eligible' => $automaticSourceIds->contains($source->id)])
                             </div>
                             @include('admin.dealer-feeds.source-actions', ['source' => $source, 'importRun' => null])
                         </li>
@@ -107,7 +108,7 @@
                                 <td class="px-4 py-3">{{ $profiles[$run->profile]['label'] ?? $run->profile }}</td>
                                 <td class="whitespace-nowrap px-4 py-3">{{ $run->created_at->format('d.m.Y H:i') }}</td>
                                 <td class="px-4 py-3">
-                                    <span class="font-semibold text-emerald-800 dark:text-emerald-300">{{ $run->importLabel() }}</span>
+                                    <span class="font-semibold {{ !empty($run->sync_summary['blocked']) ? 'text-amber-800 dark:text-amber-300' : 'text-emerald-800 dark:text-emerald-300' }}">{{ $run->importLabel() }}</span>
                                     @if ($run->result['automatic'] ?? false)
                                         <span class="text-xs text-slate-600">· Automat</span>
                                     @endif

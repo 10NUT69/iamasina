@@ -35,6 +35,13 @@
             </ul>
         @endif
 
+        @if ($source->exists)
+            <section class="rounded-xl border border-slate-200 bg-white p-5">
+                <h2 class="font-semibold text-slate-800">Ultima verificare automată</h2>
+                @include('admin.dealer-feeds.automatic-status')
+            </section>
+        @endif
+
         <form method="POST" action="{{ $source->exists ? route('admin.dealer-feeds.update', $source) : route('admin.dealer-feeds.store') }}"
               class="space-y-4 rounded-xl border border-slate-200 bg-white p-5" x-data="{ profile: @js($selectedProfile) }">
             @csrf
@@ -118,6 +125,30 @@
 
             <x-primary-button>Salvează sursa</x-primary-button>
         </form>
+
+        @if ($source->exists)
+            <form method="POST" action="{{ route('admin.dealer-feeds.update', $source) }}"
+                  class="space-y-3 rounded-xl border border-slate-200 bg-white p-5 text-sm">
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="location_version" value="{{ $source->locationVersion() }}">
+                <label for="default-locality" class="block text-base font-semibold text-slate-800">Locație implicită pentru această sursă</label>
+                <p class="text-slate-600">Se aplică și anunțurilor viitoare, doar dacă lipsesc județul, localitatea și punctul de lucru. Locațiile alese individual au prioritate.</p>
+                <div class="flex flex-wrap items-center gap-3">
+                    <select id="default-locality" name="default_locality_id" class="w-full rounded-md border-slate-300 text-sm sm:w-80">
+                        <option value="">Fără locație implicită</option>
+                        @foreach ($locationCatalog as $county)
+                            <optgroup label="{{ $county['name'] }}">
+                                @foreach ($county['cities'] as [$id, $name])
+                                    <option value="{{ $id }}" @selected(($source->location_overrides['default'] ?? null) === $id)>{{ $name }} · {{ $county['name'] }}</option>
+                                @endforeach
+                            </optgroup>
+                        @endforeach
+                    </select>
+                    <x-primary-button>Salvează locația implicită</x-primary-button>
+                </div>
+            </form>
+        @endif
 
         @if ($showUniversalMapping)
             @include('admin.dealer-feeds.universal-mapping')
@@ -267,7 +298,7 @@
                     <p class="text-sm text-slate-600">Testează linkul salvat pentru a vedea câmpurile și propunerile de mapare.</p>
                 @endif
                 @if ($source->last_checked_at)
-                    <p class="text-xs text-slate-500">Ultima verificare {{ $source->last_checked_at->format('d.m.Y H:i') }}</p>
+                    <p class="text-xs text-slate-500">Ultima verificare manuală {{ $source->last_checked_at->format('d.m.Y H:i') }}</p>
                 @endif
             </section>
         @endif

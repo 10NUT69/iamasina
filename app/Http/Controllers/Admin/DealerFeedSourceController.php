@@ -32,6 +32,8 @@ class DealerFeedSourceController extends Controller
     {
         $sources = DealerFeedSource::query()->with('dealer:id,name,company_name')
             ->latest('id')->paginate(15, ['*'], 'surse')->withQueryString();
+        $automaticSourceIds = DealerFeedSource::query()->forAutomaticSync()
+            ->whereKey($sources->getCollection()->modelKeys())->pluck('id');
         $runs = DealerFeedRun::query()->successful()->withImportProgress()->with(['source:id,dealer_id,name', 'source.dealer:id,name,company_name'])
             ->latest('id')->paginate(15, ['*'], 'verificari')->withQueryString();
         $dealers = $this->dealers();
@@ -42,7 +44,7 @@ class DealerFeedSourceController extends Controller
             ->latest('last_seen_at')->latest('id')
             ->paginate(15, ['*'], 'mapari')->withQueryString()->fragment('istoric-mapari');
 
-        return view('admin.dealer-feeds.index', compact('sources', 'runs', 'dealers', 'profiles', 'mappingNotices'));
+        return view('admin.dealer-feeds.index', compact('sources', 'runs', 'dealers', 'profiles', 'mappingNotices', 'automaticSourceIds'));
     }
 
     public function create(): Response
@@ -74,6 +76,10 @@ class DealerFeedSourceController extends Controller
 
     public function update(Request $request, DealerFeedSource $source, DealerFeedCheck $checks, DealerFeedSimulation $simulation): RedirectResponse
     {
+        if ($request->has('default_locality_id')) {
+            return $this->saveDefaultLocation($request, $source);
+        }
+
         if ($request->has('location_choices')) {
             return $this->saveLocations($request, $source, $simulation);
         }
@@ -83,6 +89,37 @@ class DealerFeedSourceController extends Controller
         }
 
         return $this->save($request, $source, $checks);
+    }
+
+    private function saveDefaultLocation(Request $request, DealerFeedSource $source): RedirectResponse
+    {
+        $input = $request->validate([
+            'default_locality_id' => ['nullable', 'integer', 'min:1'],
+            'location_version' => ['required', 'string', 'size:64'],
+        ]);
+        try {
+            DB::transaction(function () use ($source, $input) {
+                $current = DealerFeedSource::query()->lockForUpdate()->findOrFail($source->id);
+                if (! hash_equals($current->locationVersion(), $input['location_version']) || $current->hasWorkInProgress()) {
+                    throw new DealerFeedException('Sursa s-a schimbat sau are un import în curs. Verifică din nou locația.');
+                }
+                $locations = $current->location_overrides ?? [];
+                unset($locations['default']);
+                if ($id = $input['default_locality_id']) {
+                    if (! Locality::query()->cities()->whereHas('county')->whereKey($id)->exists()) {
+                        throw new DealerFeedException('Alege o localitate din catalog.');
+                    }
+                    $locations['default'] = (int) $id;
+                }
+                ksort($locations);
+                $current->forceFill(['location_overrides' => $locations ?: null])->save();
+            });
+        } catch (DealerFeedException $exception) {
+            return back()->withErrors(['default_locality_id' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('admin.dealer-feeds.edit', $source)->with('status',
+            'Locația implicită a fost salvată. Verifică modificările înainte de import.');
     }
 
     private function saveUniversalMapping(Request $request, DealerFeedSource $source, DealerFeedCheck $checks): RedirectResponse
@@ -333,6 +370,14 @@ class DealerFeedSourceController extends Controller
                 }
             }
             if ($source->isDirty(['url', 'profile', 'api_token'])) {
+                if ($source->exists) {
+                    $source->last_automatic_sync = null;
+                }
+                if (isset($source->location_overrides['default'])) {
+                    $locations = $source->location_overrides;
+                    unset($locations['default']);
+                    $source->location_overrides = $locations ?: null;
+                }
                 if ($source->exists && ($wasPlusAuto || $source->isPlusAuto() || $wasUniversal || $source->isWordPressUniversal())
                     && $source->hasWorkInProgress()) {
                     throw new DealerFeedException($wasUniversal || $source->isWordPressUniversal()
@@ -356,6 +401,7 @@ class DealerFeedSourceController extends Controller
 
     private function form(DealerFeedSource $source, array $simulation = []): Response
     {
+        $eligible = $source->exists && DealerFeedSource::query()->forAutomaticSync()->whereKey($source->id)->exists();
         $dealers = $source->exists ? collect() : $this->dealers();
         $fields = DealerFeedPreview::FIELDS;
         $profiles = config('dealer-feeds.profiles');
@@ -371,7 +417,7 @@ class DealerFeedSourceController extends Controller
         $galleryWaiting = $galleryUpdates->whereIn('sync_gallery.status', ['waiting', 'processing'])->count();
         $galleryFailed = $galleryUpdates->where('sync_gallery.status', 'failed');
         $locationCatalog = collect();
-        if (! empty($simulation['report']['locations']) || ! empty($simulation['report']['branches'])) {
+        if ($source->exists) {
             $locationCatalog = Locality::query()->cities()->whereHas('county')->with('county:id,name')
                 ->orderBy('name')->get(['id', 'county_id', 'name'])->groupBy('county_id')
                 ->map(fn ($cities) => [
@@ -386,7 +432,7 @@ class DealerFeedSourceController extends Controller
             : collect();
 
         return response()->view('admin.dealer-feeds.form', compact(
-            'source', 'dealers', 'fields', 'trials', 'profiles', 'automaticMapping', 'simulation', 'locationCatalog', 'latestImport', 'failedItems',
+            'source', 'eligible', 'dealers', 'fields', 'trials', 'profiles', 'automaticMapping', 'simulation', 'locationCatalog', 'latestImport', 'failedItems',
             'galleryWaiting', 'galleryFailed',
         ))
             ->header('Cache-Control', 'no-store');

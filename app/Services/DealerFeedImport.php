@@ -63,24 +63,40 @@ class DealerFeedImport
         });
     }
 
-    public function synchronize(DealerFeedSource $before, string $downloaded): void
+    public function synchronize(DealerFeedSource $before, string $downloaded): array
     {
-        DB::transaction(function () use ($before, $downloaded) {
+        return DB::transaction(function () use ($before, $downloaded) {
             $source = DealerFeedSource::query()->forAutomaticSync()->lockForUpdate()->find($before->id);
-            if (! $source || $source->hasWorkInProgress() || ! $source->matchesFeedSettings($before)) {
-                return;
+            if (! $source || ! $source->matchesFeedSettings($before)) {
+                return ['state' => 'skipped', 'reason' => 'Sursa s-a schimbat în timpul verificării.'];
+            }
+            if ($source->hasWorkInProgress()) {
+                return ['state' => 'skipped', 'reason' => 'O altă lucrare a început în timpul verificării.'];
             }
 
             $report = $this->simulation->run($source, includePlan: true, lockAds: true, downloaded: $downloaded);
             $stock = $report['tracked_stock'];
-            if ($report['blocked'] || (($stock >= 4 || $source->isWordPressUniversal())
-                && $report['unavailable_stock'] * 2 > $stock)) {
-                return;
+            $summary = ['total' => $report['total'], 'blocked' => $report['blocked']];
+            if ($report['blocking_error'] !== null) {
+                return ['state' => 'blocked', 'reason' => $report['blocking_error']] + $summary;
             }
+            if (($stock >= 4 || $source->isWordPressUniversal()) && $report['unavailable_stock'] * 2 > $stock) {
+                return ['state' => 'blocked', 'reason' => 'Peste jumătate din stoc lipsește sau apare indisponibil.'] + $summary;
+            }
+            if ($report['blocked']) {
+                if (! $report['has_published_match'] || $report['blocked'] === $report['total']) {
+                    return ['state' => 'blocked', 'reason' => ! $report['has_published_match']
+                        ? 'Niciun ID publicat nu se regăsește în feed.'
+                        : $report['issues'][0]['errors'][0]] + $summary;
+                }
+                $this->deferRemovals($report);
+                $summary['reason'] = collect($report['issues'])->pluck('errors')->flatten()->unique()->take(3)->implode(' ');
+            }
+            $summary['counts'] = $report['change_counts'];
             $this->modelMapping->record($source, $report['model_mappings']);
             if (! $this->hasChanges($report)) {
                 $this->applyBaselines($report);
-                return;
+                return ['state' => $report['blocked'] ? 'partial' : 'unchanged'] + $summary;
             }
 
             $run = $source->runs()->create([
@@ -95,7 +111,23 @@ class DealerFeedImport
             ]);
             $run->sync_summary = $report['change_counts'];
             $this->apply($source, $run, $report);
+
+            return ['state' => $report['blocked'] ? 'partial' : 'applied', 'run_id' => $run->id] + $summary;
         });
+    }
+
+    private function deferRemovals(array &$report): void
+    {
+        // An incomplete feed cannot confirm a withdrawal or the end of the grace period.
+        $removals = ['withdrawn', 'deactivated_missing', 'trashed_missing'];
+        $report['plan'] = array_filter($report['plan'], fn ($row) => ! in_array($row['action'], $removals, true));
+        $counts = &$report['change_counts'];
+        $counts['blocked'] = $report['blocked'];
+        $counts['deferred'] = 0;
+        foreach ($removals as $key) {
+            $counts['deferred'] += $counts[$key];
+            $counts[$key] = 0;
+        }
     }
 
     private function hasChanges(array $report): bool

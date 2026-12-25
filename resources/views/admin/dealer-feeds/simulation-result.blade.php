@@ -6,6 +6,9 @@
         @php($mappingNotices = array_filter($report['model_mappings'], fn ($mapping) => $mapping['state'] !== \App\Models\DealerFeedMappingNotice::MAPPED))
         @if ($report['blocked'])
             <p class="font-semibold text-red-700">Simularea a găsit blocaje. Verifică motivele de mai jos.</p>
+            @if ($report['is_sync'] && !$report['blocking_error'] && $report['has_published_match'] && $report['blocked'] < $report['total'])
+                <p>Importul manual cere corectarea erorilor. Sincronizarea automată poate procesa anunțurile valide dacă stocul trece verificările de siguranță. Dezactivările și mutările în Coș se amână până la o verificare fără blocaje.</p>
+            @endif
         @elseif ($mappingNotices)
             <p class="font-semibold text-amber-800">{{ count($mappingNotices) }} mapări de verificat. Cazurile vor apărea în istoricul de mapări după confirmare.</p>
         @else

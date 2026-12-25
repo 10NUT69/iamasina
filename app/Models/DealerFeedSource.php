@@ -29,6 +29,7 @@ class DealerFeedSource extends Model
             'api_token' => 'encrypted',
             'last_check' => 'array',
             'last_checked_at' => 'datetime',
+            'last_automatic_sync' => 'array',
             'location_overrides' => 'array',
         ];
     }
@@ -109,6 +110,13 @@ class DealerFeedSource extends Model
     public function mappingVersion(): string
     {
         return hash('sha256', json_encode([$this->mapping, $this->last_check['run_id'] ?? null], JSON_THROW_ON_ERROR));
+    }
+
+    public function locationVersion(): string
+    {
+        return hash('sha256', json_encode([
+            $this->id, $this->profile, $this->url, $this->location_overrides,
+        ], JSON_THROW_ON_ERROR));
     }
 
     public function photoDomain(): string

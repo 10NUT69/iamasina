@@ -35,9 +35,10 @@ class DealerFeedSimulation
             'service' => fn ($query) => $query->when($lockAds, fn ($ads) => $ads->lockForUpdate()),
             'trial:id,listing_id,status',
         ])->get()->keyBy('external_key');
-        if ($automatic && ($source->isPlusAuto() || $source->isWordPressUniversal()) && ! $linked->contains(fn (DealerFeedListing $listing) =>
+        $hasPublishedMatch = $linked->contains(fn (DealerFeedListing $listing) =>
             $listing->import_status === 'published' && $listing->service?->user_id === $source->dealer_id
-                && isset($idCounts[$listing->external_id]))) {
+                && isset($idCounts[$listing->external_id]));
+        if ($automatic && ($source->isPlusAuto() || $source->isWordPressUniversal()) && ! $hasPublishedMatch) {
             throw new DealerFeedException($source->isPlusAuto()
                 ? 'Inventarul Plus-Auto nu conține niciun ID publicat pentru această sursă. Verifică asocierea în Admin.'
                 : 'Feedul nu conține niciun ID publicat pentru această sursă. Verifică maparea ID-ului extern în Admin.');
@@ -49,6 +50,8 @@ class DealerFeedSimulation
             'new' => 0,
             'linked' => 0,
             'blocked' => 0,
+            'has_published_match' => $hasPublishedMatch,
+            'blocking_error' => null,
             'is_sync' => $source->runs()->where('import_status', 'prepared')->exists() || $linked->contains('import_status', 'published'),
             'changes' => [],
             'change_counts' => array_fill_keys(['new', 'updated', 'withdrawn', 'reactivated', 'unchanged', 'skipped', 'missing', 'galleries', 'deactivated_missing', 'trashed_missing'], 0),
@@ -76,6 +79,7 @@ class DealerFeedSimulation
                 $idCounts[$id] > 1 => ['ID-ul extern apare de mai multe ori în fișier.'],
                 default => [],
             };
+            $onlyListingErrors = false;
             $warnings = [];
             $title = $entry['title'];
             $listing = null;
@@ -128,6 +132,7 @@ class DealerFeedSimulation
                     $attributes = $review['attributes'];
                     $photos = $review['photos'];
                     $errors = $review['errors'];
+                    $onlyListingErrors = $review['only_listing_errors'] ?? false;
                     $warnings = $review['warnings'];
                     $title = $attributes['title'];
                     $modelMapping = $review['model_mapping'];
@@ -176,6 +181,9 @@ class DealerFeedSimulation
 
             if ($errors !== []) {
                 $result['blocked']++;
+                if (! $onlyListingErrors) {
+                    $result['blocking_error'] ??= $errors[0];
+                }
             } elseif ($action !== 'skipped') {
                 $result[$listing ? 'linked' : 'new']++;
             }

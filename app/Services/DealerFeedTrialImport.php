@@ -73,6 +73,11 @@ class DealerFeedTrialImport
             }
             $choice = $localityId ?? ($source->location_overrides[DealerFeedListing::externalKey($entry['id'])] ?? null);
             $selected = $this->selectedLocation($choice) ?? $branchLocation;
+            // Never replace a supplied (even unresolved) place, branch or explicit choice.
+            if ($choice === null && $branch === '' && ($entry['branch_name'] ?? '') === ''
+                && $entry['county'] === '' && $entry['locality'] === '') {
+                $selected = $this->selectedLocation($source->location_overrides['default'] ?? null);
+            }
             if ($selected?->county) {
                 $county = $selected->county;
                 $locality = $selected;
@@ -115,24 +120,26 @@ class DealerFeedTrialImport
         if ($dealer->user_type !== 'dealer' || $dealer->is_active === false) {
             $errors[] = 'Sursa trebuie să aparțină unui dealer activ.';
         }
-        if (! $county || ! $locality) {
-            $errors[] = 'Alege județul și localitatea.';
-        }
         if (! $dealer->phone) {
             $errors[] = 'Completează telefonul în profilul dealerului.';
         }
         if (! $category) {
             $errors[] = 'Categoria Autoturisme nu există în iaAuto.';
         }
+        // Only these per-car validation failures can be isolated during automatic sync.
+        $listingErrors = [];
+        if (! $county || ! $locality) {
+            $listingErrors[] = 'Alege județul și localitatea.';
+        }
         if ($modelFallback && ! $model) {
-            $errors[] = 'Marca '.$brand->name.' nu are o opțiune «Alt model» în catalog pentru codul „'.($entry['model'] ?: 'nespecificat').'”.';
+            $listingErrors[] = 'Marca '.$brand->name.' nu are o opțiune «Alt model» în catalog pentru codul „'.($entry['model'] ?: 'nespecificat').'”.';
         } elseif (! $brand || ! $model) {
-            $errors[] = $source->isPlusAuto()
+            $listingErrors[] = $source->isPlusAuto()
                 ? 'Marca sau modelul din Plus-Auto nu are o asociere unică în catalogul iaAuto ('.$entry['brand'].' / '.$entry['model'].').'
                 : 'Marca și modelul din feed nu au o asociere unică în catalogul iaAuto.';
         }
         if ($year === null) {
-            $errors[] = 'Anul de fabricație valid este obligatoriu.';
+            $listingErrors[] = 'Anul de fabricație valid este obligatoriu.';
         }
         $power = $this->integer(preg_replace('/\s*(?:cp|hp)$/i', '', $entry['power']), 1, 10000);
         if ($brand && $model) {
@@ -259,7 +266,8 @@ class DealerFeedTrialImport
             'branch_location' => $branchLocation,
             'attributes' => $attributes,
             'warnings' => $warnings,
-            'errors' => $errors,
+            'errors' => [...$errors, ...$listingErrors],
+            'only_listing_errors' => $errors === [] && $listingErrors !== [],
             'locality' => $locality?->name,
             'photo_total' => count($photos),
             'photos' => array_slice($photos, 0, ServiceImageStorage::MAX_IMAGES),

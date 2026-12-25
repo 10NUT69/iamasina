@@ -61,6 +61,7 @@ class DealerFeedRun extends Model
     public function importLabel(): string
     {
         return match (true) {
+            $this->import_status === 'prepared' && ! empty($this->sync_summary['blocked']) => 'Sincronizare parțială',
             $this->sync_summary !== null && $this->import_status === 'queued' => 'Sincronizare în coadă',
             $this->sync_summary !== null && $this->import_status === 'failed' => 'Sincronizare oprită',
             $this->sync_summary !== null && $this->import_status === 'prepared' => 'Sincronizare aplicată',
