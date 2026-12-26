@@ -956,7 +956,6 @@
         color: #fecdd3 !important;
     }
 
-    /* Dark mode polish pentru formularul de publicare: culori mai calme, fara schimbari de layout/comportament. */
     @media (prefers-color-scheme: dark) {
         .publish-form-shell .wizard-card {
             background: #181b20;
@@ -1158,7 +1157,6 @@
     }
     input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
-    /* Ajustări vizuale doar pentru pasul 1: câmpuri mai mari și fără senzația de formular miniaturizat. */
     #wizardForm .step-content[data-step="1"] .custom-select-trigger {
         border-radius: 1rem;
         font-size: 0.95rem;
@@ -1175,11 +1173,6 @@
     }
 
     @media (max-width: 640px) {
-        /*
-         * Mobile-only spacing fix pentru toți cei 3 pași.
-         * Reducem spațiul dintre ecran-card și dintre câmpuri-marginea cardului,
-         * fără să schimbăm logica formularului.
-         */
         .publish-form-shell {
             padding-left: 0.45rem !important;
             padding-right: 0.45rem !important;
@@ -1278,7 +1271,6 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     window.iaCombobox?.init(document);
-    // === 1. NAVIGATION WIZARD ===
     let currentStep = 1;
     const totalSteps = 3;
     const steps = document.querySelectorAll('.step-content');
@@ -1673,7 +1665,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // === 2. PILL SELECTORS LOGIC ===
     window.selectPill = function(inputId, value, btnElement) {
         document.getElementById(inputId).value = value;
         const parent = btnElement.parentElement;
@@ -1701,7 +1692,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // === 3. VALIDATION ===
     function ensureStepErrorBox(stepEl) {
         let box = stepEl.querySelector('[data-step-error]');
         if (box) return box;
@@ -2005,7 +1995,6 @@ document.addEventListener('DOMContentLoaded', function() {
         resetLocalities();
     }
 
-    // === 4. CASCADING SELECTS (Brand -> Model -> Year) ===
     const carData = @json($carData ?? []);
     const brandSel = document.getElementById('brandSelect');
     const modelSel = document.getElementById('modelSelect');

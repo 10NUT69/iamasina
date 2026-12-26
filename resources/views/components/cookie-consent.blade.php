@@ -153,7 +153,7 @@
                 try {
                     localStorage.setItem(storageKey, JSON.stringify(consent));
                 } catch (error) {
-                    // Avoid restoring an older grant after a failed save.
+                    {{-- Avoid restoring an older grant after a failed save. --}}
                     try { localStorage.removeItem(storageKey); } catch {}
                 }
             }
@@ -189,7 +189,7 @@
             }
 
             function googleConsent(consent) {
-                // Legacy preferences didn't explicitly cover the new Google advertising signals.
+                {{-- Legacy preferences didn't explicitly cover the new Google advertising signals. --}}
                 const ads = consent?.version === 2 && consent.marketing ? 'granted' : 'denied';
                 return {
                     analytics_storage: consent?.analytics ? 'granted' : 'denied',
@@ -219,8 +219,8 @@
 
             function updateGoogleConsent(consent) {
                 if (!canMeasure || !analyticsId) return;
-                // A successful publication can land in the account. There we only load GA
-                // for a consented conversion, never for a cookieless page view.
+                {{-- A successful publication can land in the account. There we only load GA --}}
+                {{-- for a consented conversion, never for a cookieless page view. --}}
                 if (!googleInitialized && !publicPage && !analyticsConsentActive) return;
                 if (!googleInitialized) {
                     window.dataLayer = window.dataLayer || [];
@@ -441,7 +441,7 @@
                         document.cookie = expired;
                         document.cookie = expired + '; Domain=' + location.hostname.replace(/^www\./, '');
                     } catch {
-                        // Cookies can be unavailable in private browsing.
+                        {{-- Cookies can be unavailable in private browsing. --}}
                     }
                 }
             }

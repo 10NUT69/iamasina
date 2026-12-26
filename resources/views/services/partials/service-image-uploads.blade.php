@@ -27,7 +27,7 @@
     let galleryWarning = '';
     let galleryTouched = false;
 
-    // Keep counters across a validation redirect. Never send rejected filenames.
+    {{-- Keep counters across a validation redirect. Never send rejected filenames. --}}
     const previousReport = @js(old('photo_report', []));
     const report = { oversize: 0, format: 0, capacity: 0, missing: 0, failed: 0, removed: 0 };
     for (const key of Object.keys(report)) {
@@ -158,7 +158,7 @@
             galleryTouched = true;
             if (photo.state !== 'remove-failed') report.removed++;
             if (photo.id || photo.state === 'uploading') {
-                // Let the upload finish so its server ID can be discarded as well.
+                {{-- Let the upload finish so its server ID can be discarded as well. --}}
                 photo.state = 'removing';
             } else {
                 forgetPhoto(photo);

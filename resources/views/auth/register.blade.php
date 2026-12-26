@@ -220,7 +220,6 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
 
-    // TOGGLE dealer fields
     const dealerFields = document.getElementById('dealerFields');
     const userTypeRadios = document.querySelectorAll('input[name="user_type"]');
     initializeDealerLocalityPicker('registerDealer');
@@ -287,7 +286,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
 
-    // 1. LIVE CHECK USERNAME
     const nameInput = document.getElementById('regName');
     const msgName = document.getElementById('regNameMsg');
     const sugName = document.getElementById('regNameSuggestions');
@@ -332,7 +330,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     }
 
-    // 2. LIVE CHECK EMAIL
     const emailInput = document.getElementById('regEmail');
     const msgEmail = document.getElementById('regEmailMsg');
     let timerEmail = null;

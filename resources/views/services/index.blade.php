@@ -447,7 +447,6 @@
         body: document.getElementById('body-filter'),
         fuel: document.getElementById('fuel-filter'),
         gear: document.getElementById('gearbox-filter'),
-        // Am eliminat radius
         resetBtn: document.getElementById('reset-btn'),
         vehicleType: document.getElementById('vehicle-type'),
         sellerType: document.getElementById('seller-type'),

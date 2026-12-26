@@ -110,10 +110,12 @@
             {{-- 2. MENIU DREAPTA --}}
             <div class="flex items-center gap-1.5 sm:gap-4">
 
+                {{-- Reactivăm linkul din header când publicăm primele articole.
                 <a href="{{ route('page.blog') }}"
                    class="hidden md:inline-flex items-center rounded-full px-3.5 py-2 text-sm font-bold text-white/95 transition hover:bg-white/10 hover:text-white">
                     Blog
                 </a>
+                --}}
 
                 {{-- Favorite --}}
                 <button onclick="goToFavorites()"
@@ -484,10 +486,6 @@
         @endif
     }
 
-    // ============================================================
-    // LOGICA HEADER SCROLL & MOBILE HIDE
-    // ============================================================
-
     let lastScrollY = 0;
     const nav = document.getElementById('main-nav');
     const logo = document.getElementById('logo-img');
@@ -522,24 +520,19 @@
     function handleNavScroll() {
         const currentScrollY = window.scrollY;
 
-        // --- 1. LOGICA DE DIMENSIUNE (SHRINK: Afectează doar Desktop) ---
         if (!isMobileViewport) {
             if (currentScrollY > 20) {
-                // Desktop Scroll Jos -> Compact (h-14)
                 nav.classList.remove('md:h-[72px]');
                 nav.classList.add('md:h-14', 'shadow-xl');
 
-                // Logo devine mai compact pe desktop.
                 if (logo) {
                     logo.classList.remove('md:h-11');
                     logo.classList.add('md:h-9');
                 }
             } else {
-                // Desktop Sus -> Mare (h-18)
                 nav.classList.add('md:h-[72px]');
                 nav.classList.remove('md:h-14', 'shadow-xl');
 
-                // Logo revine la marimea normala.
                 if (logo) {
                     logo.classList.remove('md:h-9');
                     logo.classList.add('md:h-11');
@@ -547,7 +540,6 @@
             }
         }
 
-        // --- 2. LOGICA OLX (ASCUNDE/ARATĂ PE MOBIL) ---
         if (isMobileViewport) {
 
             const scrollDelta = currentScrollY - lastScrollY;

@@ -28,8 +28,6 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return;
 
-    // Only public browsing receives the offline page. Forms, account and admin
-    // navigations remain entirely outside the worker's fetch handling.
     const isPublicBrowse = url.pathname === '/'
         || url.pathname === '/anunturi-auto-de-vanzare'
         || (url.pathname.startsWith('/anunturi-auto-de-vanzare/')

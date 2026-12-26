@@ -11,8 +11,23 @@ Use this file to keep Codex context synchronized between machines. Commit and pu
 
 ## Working Notes
 
-- Continue dealer feeds on 2026-12-09. If the code has reached production, first verify the alias-table migration and simulate San Auto. Confirm the new emissions mapping, then review one cleaned description, price, location, power and gallery through a trial before a full import. Use Best Auto and ASKO snapshots to check legacy compatibility. Keep production claims limited to what was checked on live.
-- Add CSV and JSON readers to the same WordPress universal profile after the XML workflow is confirmed, using representative real stock samples. Keep the saved Best Auto XML, ASKO JSON and Plus-Auto profiles in place. Next, consider admin-approved reusable aliases for field values and a source-level location for new listings missing both place fields. The new Surse, Activitate and Mapări layout can follow the import work.
+### Resume after the holidays — dealer feed integration
+
+The owner paused this work until they return. Start with an architecture review and agree on the design before implementation. The goal is to onboard dealers through Admin without writing new code for every park using an already supported format.
+
+- Build a separate **Importuri & Integrări** tab in the same Laravel project. Keep the current import screens, five live sources, schedules and manual uploads working. Compare both systems on the same saved feed samples in simulation only. Check IDs, locations, prices, photos and stock transitions before moving one source at a time. Avoid running two writers for the same source.
+- Maintain reusable mapping catalogs by provider or feed family, starting with WordPress and Plus-Auto. Separate XML, JSON and future CSV reading from common validation and stock rules. Let admins approve reusable field and value aliases, resolve unknown models and keep source-specific exceptions local. Consider a sole verified work location when a feed supplies no location. Preserve explicit choices and handle multiple branches without guessing.
+- Dealers should be able to submit a feed in their account. Notify the owner by email for review in Admin. Require approval before activation. Include requests, sources, catalogs, unresolved values, simulations, history, errors and worker status in the new module.
+- Proposed infrastructure — keep the site, Admin, database and manual listings on the current VM. Explore a second private VM for queued downloads, parsing, comparison, synchronization and photo processing using the same codebase. Keep final media in one place and only temporary processing files on the import VM. No third VM planned now.
+- Owner-reported hardware is a home mini PC with an 8th-generation i5, 32 GB RAM, approximately 256 GB NVMe (confirm capacity) and a project of about 5 GB. A possible starting point is Ubuntu Server minimal, 2 vCPU, 3 GB RAM, 25 GB disk, one import worker and one photo worker. Confirm hypervisor, spare capacity, private connectivity, queue access, shared file paths and backups. Measure CPU, disk I/O and storage growth before scaling. These are planning estimates. No new VM has been provisioned in this session.
+
+### Other working notes
+
+- 2026-12-26 — Removed 41 browser-visible comments from public Blade pages, shared components, script fragments and `public/sw.js`. Kept useful notes as internal Blade comments. Preserved the existing hidden Blog link and local handoff notes. Added the public code rule in `AGENTS.md`. No extra minification, runtime filtering or environment changes.
+  - `npm run check:public` scans public templates and static files. `npm run build` runs this check before Vite and checks generated JS/CSS afterwards. A finding fails the command with a filename and line. Keep required licenses. Private views, admin bundles, Filament and uploaded files are outside the check. It scans files, so also check rendered output when adding dynamically generated content.
+  - Verified on Node 22 and PHP 8.3 with in-memory SQLite. The checker failed on the original comments, then passed for 77 templates/static files and 6 built assets. Vite succeeded with browser-data and chunk-size warnings. PHPUnit passed 74 tests with 746 assertions. Rendered 12 guest views locally with sample data, including home, listing detail, registration and publication. Checked for visible comments and parsed inline scripts and JSON. Git diff checks passed.
+  - Release with `npm ci` including dev dependencies (new `js-tokens`), then `npm run build`. Stop deployment on a nonzero exit. Direct Vite calls or copying files bypass the checks. Refresh the compiled Blade views on deployment. No live release or browser interaction tests performed.
+
 - Rebuilt the current frontend locally with Node 22 on 2026-12-08. Vite completed successfully. Git ignores `public/build`, so build assets must be generated during deployment or delivered with the release.
 
 - Dealer import and future features: present the best implementation options and their trade-offs before coding, then proceed with the owner's choice. Work in small steps. Reuse existing components where they fit. Add isolated components where needed. Preserve current site behavior and existing routes. Discuss any new route before adding it. Keep the solution simple and avoid workarounds.
@@ -25,6 +40,10 @@ Use this file to keep Codex context synchronized between machines. Commit and pu
 - Do not reseed `localities` on an existing database unless you are intentionally rebuilding location data; existing ads depend on stable locality IDs.
 
 ## Latest Changes
+
+- 2026-12-26 — Temporarily commented out the Blog link in the public header in resources/views/layouts/app.blade.php. Remove the Blade comment around that link when articles are ready. Verified locally with PHP 8.3 by rendering the blog view. The header still includes Favorites, the footer still links to /blog and the route is unchanged. No build or migration needed. Deployment pending.
+
+- 2026-12-25 — Production follow-up to the feed changes below. The owner reported deployment. Admin confirmed Buzău as the saved default for Best Auto and KYM Auto. Repeating the same simulations cleared all 12 Best Auto location errors (77 valid, 12 new, 6 changed, 59 unchanged, 10 absent). KYM had 37 unchanged, none blocked and one previously deactivated car absent. No manual import was started. Check the first automatic results and actual photo processing on return. The post-holiday plan above is documentation only.
 
 - 2026-12-25 — Added an optional default city to the existing Admin source edit page and PATCH action. It uses the reserved default entry in location_overrides. All sources start without a default. Explicit choices, supplied county or locality and branch information take precedence. Changes invalidate stale simulations and are rejected during imports. Changing source connection or profile clears the default.
 

@@ -526,11 +526,9 @@
         line-height: 1.4;
     }
     @endif
-    /* Swiper Zoom Container Styling */
     .swiper-slide { display: flex; align-items: center; justify-content: center; overflow: hidden; }
     .swiper-zoom-container { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
 
-    /* Navigation Arrows Generale (Lightbox + Desktop) */
     .swiper-button-next, .swiper-button-prev {
         color: white !important;
         background: rgba(0,0,0,0.5);
@@ -545,7 +543,6 @@
         height: 20px;
     }
 
-    /* Glass Effect */
     .glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
     @media (prefers-color-scheme: dark) {
         .glass { background: rgba(24, 24, 27, 0.94); }
@@ -1354,7 +1351,6 @@
         loadGalleryImageWhenIdle(2);
 
         @unless($isDeactivated)
-        // 1. Mobile Inline Slider (Actualizat cu Navigare)
         const mobileSwiper = new Swiper('.mobile-hero-swiper', {
             loop: true,
             pagination: false,
@@ -1364,7 +1360,6 @@
             },
             on: {
                 slideChange: function () {
-                    // Update counter
                     const index = this.realIndex + 1;
                     const counters = document.querySelectorAll('.mobile-counter');
                     counters.forEach(c => c.innerText = index);
@@ -1374,7 +1369,6 @@
         });
 
         @endunless
-        // 2. Lightbox & Zoom Logic
         const lightbox = document.getElementById('gallery-lightbox');
         let lightboxSwiperInstance = null;
 
@@ -1465,7 +1459,6 @@
             requestAnimationFrame(updateRelatedArrows);
         });
 
-        // 3. Phone Reveal Logic
         window.revealPhone = function(type, raw, formatted) {
             const txtId = type === 'mobile' ? 'txt-phone-mobile' : 'txt-phone-desktop';
             const btnId = type === 'mobile' ? 'btn-phone-mobile' : 'btn-phone-desktop';

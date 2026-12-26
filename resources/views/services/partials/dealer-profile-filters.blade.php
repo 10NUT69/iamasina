@@ -142,7 +142,7 @@
                 try {
                     window.history.pushState(null, '', target);
                 } catch {
-                    // The refreshed stock remains available when history is restricted.
+                    {{-- The refreshed stock remains available when history is restricted. --}}
                 }
             }
         }
