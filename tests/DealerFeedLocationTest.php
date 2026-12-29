@@ -10,7 +10,9 @@ use App\Services\DealerFeedSimulation;
 use App\Services\DealerFeedTrialImport;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 final class DealerFeedLocationTest extends TestCase
 {
@@ -23,6 +25,7 @@ final class DealerFeedLocationTest extends TestCase
             'database.default' => 'feed_test',
             'database.connections.feed_test' => ['driver' => 'sqlite', 'database' => ':memory:'],
             'session.driver' => 'array',
+            'cache.default' => 'array',
         ]);
         DB::unprepared("
             CREATE TABLE users (id INTEGER, user_type TEXT, is_active INTEGER, phone TEXT);
@@ -40,10 +43,12 @@ final class DealerFeedLocationTest extends TestCase
             CREATE TABLE dealer_feed_field_aliases (alias_key TEXT, field TEXT);
             CREATE TABLE culori (id INTEGER, nume TEXT);
             CREATE TABLE culoare_opt (id INTEGER, nume TEXT);
-            CREATE TABLE tractiuni (id INTEGER, nume TEXT);
+            CREATE TABLE caroserii (id INTEGER PRIMARY KEY AUTOINCREMENT, nume TEXT);
+            CREATE TABLE tractiuni (id INTEGER PRIMARY KEY AUTOINCREMENT, nume TEXT, sort_order INTEGER);
             INSERT INTO culori VALUES (1,'Gri'),(2,'Alb');
             INSERT INTO culoare_opt VALUES (1,'Metalizată');
-            INSERT INTO tractiuni VALUES (1,'Față');
+            INSERT INTO tractiuni VALUES (1,'Față',1),(2,'4x4 (automat)',2),(3,'4x4 (manual)',3);
+            INSERT INTO caroserii VALUES (10,'SUV'),(11,'Sedan');
             INSERT INTO users VALUES (1,'dealer',1,'0700000000');
             INSERT INTO categories VALUES (1,'autoturisme');
             INSERT INTO car_brands VALUES (1,'BMW','bmw');
@@ -140,6 +145,38 @@ final class DealerFeedLocationTest extends TestCase
     {
         $this->expectException(DealerFeedException::class);
         app(DealerFeedPreview::class)->inspect('<cars count="2"><dealer><name>Test</name></dealer><car><id>1</id></car></cars>', [], 'wordpress-universal');
+    }
+
+    public function test_catalogue_expansion_preserves_ids_and_supports_validation_and_import(): void
+    {
+        $migration = require database_path('migrations/2026_12_29_190000_expand_vehicle_body_and_drive_catalogues.php');
+        Cache::put('iaauto:ajax:bodies:v1', ['stale']);
+        $migration->up();
+        $migration->up();
+        self::assertNull(Cache::get('iaauto:ajax:bodies:v1'));
+        self::assertSame(10, (int) DB::table('caroserii')->where('nume', 'SUV')->value('id'));
+        self::assertSame(2, (int) DB::table('tractiuni')->where('nume', '4x4 (automat)')->value('id'));
+        self::assertSame(5, DB::table('caroserii')->count());
+        self::assertSame(4, DB::table('tractiuni')->count());
+        $genericDrive = DB::table('tractiuni')->where('nume', '4x4')->first();
+        self::assertSame(4, (int) $genericDrive->sort_order);
+        $body = DB::table('caroserii')->where('nume', 'Monovolum')->first();
+        self::assertTrue(Validator::make(['caroserie_id' => $body->id, 'tractiune_id' => $genericDrive->id], [
+            'caroserie_id' => 'nullable|integer', 'tractiune_id' => 'nullable|exists:tractiuni,id',
+        ])->passes());
+        $this->source->profile = 'wordpress-universal';
+        $this->source->location_overrides = ['default' => 10];
+        $entry = ['id' => 'new', 'brand' => 'BMW', 'model' => 'X3', 'year' => '2020', 'body' => 'Monovolum', 'drive' => 'Integrală (4x4)']
+            + array_fill_keys(array_keys(DealerFeedPreview::FIELDS), '');
+        $review = app(DealerFeedTrialImport::class)->prepareListing($this->source, $entry);
+        self::assertSame([], $review['errors']);
+        self::assertSame((int) $body->id, $review['attributes']['caroserie_id']);
+        self::assertSame((int) $genericDrive->id, $review['attributes']['tractiune_id']);
+        $review = app(DealerFeedTrialImport::class)->prepareListing($this->source, ['body' => 'Crossover'] + $entry);
+        self::assertSame(10, $review['attributes']['caroserie_id']);
+        $migration->down();
+        self::assertSame(5, DB::table('caroserii')->count());
+        self::assertSame(4, DB::table('tractiuni')->count());
     }
 
     public function test_invalid_stale_and_busy_updates_leave_the_saved_location_intact(): void

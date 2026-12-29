@@ -170,7 +170,8 @@ return [
         'photos' => ['imageurl', 'images'],
     ],
     'value_aliases' => [
-        'body' => ['combi' => 'Break', 'breakestate' => 'Break', 'cabrio' => 'Cabriolet'],
+        'body' => ['combi' => 'Break', 'breakestate' => 'Break', 'cabrio' => 'Cabriolet', 'crossover' => 'SUV'],
+        'drive' => ['integrala4x4' => '4x4', 'integrala' => '4x4'],
         'fuel' => [
             'diesel' => 'Motorina',
             'benzinagpl' => 'GPL',
