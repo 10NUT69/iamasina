@@ -43,11 +43,11 @@ final class DealerFeedLocationTest extends TestCase
             CREATE TABLE dealer_feed_field_aliases (alias_key TEXT, field TEXT);
             CREATE TABLE culori (id INTEGER, nume TEXT);
             CREATE TABLE culoare_opt (id INTEGER, nume TEXT);
-            CREATE TABLE caroserii (id INTEGER PRIMARY KEY AUTOINCREMENT, nume TEXT);
-            CREATE TABLE tractiuni (id INTEGER PRIMARY KEY AUTOINCREMENT, nume TEXT, sort_order INTEGER);
+            CREATE TABLE caroserii (id INTEGER PRIMARY KEY AUTOINCREMENT, nume VARCHAR(50) NOT NULL);
+            CREATE TABLE tractiuni (id INTEGER PRIMARY KEY AUTOINCREMENT, nume VARCHAR(50) NOT NULL COLLATE NOCASE UNIQUE, slug VARCHAR(60) NOT NULL COLLATE NOCASE UNIQUE, sort_order INTEGER NOT NULL DEFAULT 0);
             INSERT INTO culori VALUES (1,'Gri'),(2,'Alb');
             INSERT INTO culoare_opt VALUES (1,'Metalizată');
-            INSERT INTO tractiuni VALUES (1,'Față',1),(2,'4x4 (automat)',2),(3,'4x4 (manual)',3);
+            INSERT INTO tractiuni VALUES (1,'Față','fata',1),(2,'4x4 (automat)','4x4-automat',2),(3,'4x4 (manual)','4x4-manual',3);
             INSERT INTO caroserii VALUES (10,'SUV'),(11,'Sedan');
             INSERT INTO users VALUES (1,'dealer',1,'0700000000');
             INSERT INTO categories VALUES (1,'autoturisme');
@@ -159,6 +159,7 @@ final class DealerFeedLocationTest extends TestCase
         self::assertSame(5, DB::table('caroserii')->count());
         self::assertSame(4, DB::table('tractiuni')->count());
         $genericDrive = DB::table('tractiuni')->where('nume', '4x4')->first();
+        self::assertSame('4x4', $genericDrive->slug);
         self::assertSame(4, (int) $genericDrive->sort_order);
         $body = DB::table('caroserii')->where('nume', 'Monovolum')->first();
         self::assertTrue(Validator::make(['caroserie_id' => $body->id, 'tractiune_id' => $genericDrive->id], [

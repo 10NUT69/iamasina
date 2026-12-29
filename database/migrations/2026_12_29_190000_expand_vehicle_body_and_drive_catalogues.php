@@ -18,6 +18,7 @@ return new class extends Migration
             if (! DB::table('tractiuni')->where('nume', '4x4')->exists()) {
                 DB::table('tractiuni')->insert([
                     'nume' => '4x4',
+                    'slug' => '4x4',
                     'sort_order' => (int) DB::table('tractiuni')->max('sort_order') + 1,
                 ]);
             }
