@@ -30,6 +30,9 @@ class DealerFeedPreview
         'engine_cc' => 'Cilindree',
         'power' => 'Putere',
         'emission_standard' => 'Normă de poluare',
+        'color' => 'Culoare',
+        'doors' => 'Număr uși',
+        'seats' => 'Număr locuri',
         'county' => 'Județ',
         'locality' => 'Localitate',
         'status' => 'Stare în feed',
@@ -37,7 +40,7 @@ class DealerFeedPreview
     ];
 
     private const CHECKED_FIELDS = ['id', 'title', 'description', 'brand', 'model', 'year'];
-    private const OPTIONAL_MAPPING_DEFAULTS = ['emission_standard' => ''];
+    private const OPTIONAL_MAPPING_DEFAULTS = ['emission_standard' => '', 'color' => '', 'doors' => '', 'seats' => ''];
 
     public static function hasPinnedMapping(array $mapping): bool
     {
@@ -282,7 +285,7 @@ class DealerFeedPreview
         $values = [];
         foreach ($mapping as $field => $column) {
             $value = $row[$column] ?? '';
-            if ($field === 'emission_standard' && $value === '') {
+            if (array_key_exists($field, self::OPTIONAL_MAPPING_DEFAULTS) && $value === '') {
                 continue;
             }
             $values[$field] = match (true) {

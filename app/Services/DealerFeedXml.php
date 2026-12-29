@@ -15,6 +15,7 @@ class DealerFeedXml
         'items' => 'item',
         'announcements' => 'announcement',
         'anunturi' => 'anunt',
+        'cars' => 'car',
     ];
 
     private const WP_EXTRA_RECORD_NAMES = ['masina', 'autoturism', 'car', 'product'];
@@ -34,9 +35,20 @@ class DealerFeedXml
         $recordType = null;
         $rows = [];
         $columns = [];
+        $dealerSeen = false;
 
         foreach ($this->elements($root) as $record) {
             $name = strtolower($record->localName);
+            // A cars/car envelope may contain a single flat dealer metadata block.
+            if ($rootName === 'cars' && $name === 'dealer' && ! $dealerSeen) {
+                foreach ($this->elements($record) as $field) {
+                    if ($field->firstElementChild || in_array(strtolower($field->localName), ['car', 'vehicle', 'listing', 'item', 'post', 'product', 'masina', 'autoturism', 'anunt', 'announcement'], true)) {
+                        throw new DealerFeedException('Metadatele dealerului nu pot conține anunțuri sau structuri imbricate.');
+                    }
+                }
+                $dealerSeen = true;
+                continue;
+            }
             // Acceptă și formele istorice anunturi/post, anunturi/vehicle etc.
             if ($recordType === null && $rootName === 'anunturi' && in_array($name, self::RECORDS, true)) {
                 $recordName = $name;
@@ -59,6 +71,10 @@ class DealerFeedXml
 
         if ($recordName === null) {
             throw new DealerFeedException('Nu a fost recunoscută lista de anunțuri din XML.');
+        }
+        if ($rootName === 'cars' && $root->hasAttribute('count')
+            && $root->getAttribute('count') !== (string) count($rows)) {
+            throw new DealerFeedException('Numărul de anunțuri din XML diferă de totalul declarat.');
         }
 
         $availableColumns = array_keys($columns);

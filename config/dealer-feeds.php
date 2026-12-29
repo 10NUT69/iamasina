@@ -73,6 +73,10 @@ return [
                 'transmission' => ['translabel', 'gearbox'],
                 'engine_cc' => ['displacementcc', 'cilindree'],
                 'power' => ['power'],
+                'drive' => ['drivetrain'],
+                'color' => ['color', 'colour', 'culoare'],
+                'doors' => ['doors', 'numarusi'],
+                'seats' => ['seats', 'numarlocuri'],
                 'county' => ['region'],
                 'status' => ['availability'],
                 'photos' => ['photos', 'gallery', ...$universalGalleryAliases],
@@ -82,8 +86,8 @@ return [
                 'body' => ['wagon' => 'Break'],
                 'drive' => ['tractiunefata' => 'Față', 'tractiunespate' => 'Spate'],
             ], [
-                'body' => ['berlina' => 'Sedan'],
-                'fuel' => ['hybrid' => 'Hibrid'],
+                'body' => ['berlina' => 'Sedan', 'sedanberlina' => 'Sedan', 'breakcombi' => 'Break'],
+                'fuel' => ['hybrid' => 'Hibrid', 'hibridplugin' => 'Hibrid'],
             ]),
             'model_aliases' => array_replace_recursive([
                 // IAAUTO_WP_VALUES - numai în cadrul mărcii.
@@ -97,7 +101,7 @@ return [
                 'bmw' => ['4serie' => 'Seria 4'],
                 'mercedesbenz' => ['sklasse' => 'S', 'c250' => 'C'],
             ], [
-                'mercedesbenz' => ['aclass' => 'A', 'cclass' => 'C'],
+                'mercedesbenz' => ['aclass' => 'A', 'cclass' => 'C', 'clasac' => 'C'],
             ]),
         ],
         'plus-auto-api' => [
@@ -157,6 +161,9 @@ return [
         'engine_cc' => ['capacitatemotor', 'enginecc'],
         'power' => ['putere', 'puterecp', 'caiputere', 'powerhp', 'horsepower'],
         'emission_standard' => ['emissionstandard', 'normapoluare', 'normaeuro', 'eurostandard'],
+        'color' => [],
+        'doors' => [],
+        'seats' => [],
         'county' => ['judet', 'county', 'countyname'],
         'locality' => ['localitate', 'locality', 'oras', 'city', 'cityname'],
         'status' => ['tipoferta', 'status'],

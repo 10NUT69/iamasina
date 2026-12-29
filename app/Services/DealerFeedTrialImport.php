@@ -8,6 +8,8 @@ use App\Models\Caroserie;
 use App\Models\Category;
 use App\Models\Combustibil;
 use App\Models\County;
+use App\Models\Culoare;
+use App\Models\CuloareOpt;
 use App\Models\CutieViteze;
 use App\Models\DealerFeedListing;
 use App\Models\DealerFeedSource;
@@ -255,6 +257,50 @@ class DealerFeedTrialImport
                 $attributes['norma_poluare_id'] = $standard->id;
             } else {
                 $warnings[] = 'Norma de poluare „'.$emission.'” nu are o asociere unică în catalog.';
+            }
+        }
+
+        // Optional imported specifications must not erase a dealer's existing values
+        // when a source does not supply or cannot unambiguously map them.
+        $color = $entry['color'] ?? '';
+        if ($color !== '') {
+            $colors = once(fn () => Culoare::all(['id', 'nume']));
+            $match = $this->match($colors, $color, 'nume');
+            $finish = null;
+            if (! $match && preg_match('/\A(.+?)\s+(metalizat[ăa]?|mat[ăa]?|perlat[ăa]?)\z/iu', $color, $parts)) {
+                $match = $this->match($colors, $parts[1], 'nume');
+                $finish = $this->key($parts[2]);
+            }
+            if ($match) {
+                $attributes['culoare_id'] = $match->id;
+                $catalog['color'] = $match->nume;
+                if ($finish !== null) {
+                    $finishKey = rtrim($finish, 'a');
+                    $finishes = once(fn () => CuloareOpt::all(['id', 'nume']));
+                    $matches = $finishes->filter(fn ($option) => rtrim($this->key($option->nume), 'a') === $finishKey);
+                    if ($matches->count() === 1) {
+                        $option = $matches->first();
+                        $attributes['culoare_opt_id'] = $option->id;
+                        $catalog['color'] .= ' / '.$option->nume;
+                    } else {
+                        $warnings[] = 'Finisajul culorii nu are o asociere unică în catalog.';
+                    }
+                }
+            } else {
+                $warnings[] = 'Culoarea nu are o asociere unică în catalog.';
+            }
+        }
+        foreach (['doors' => ['numar_usi', 2, 6], 'seats' => ['numar_locuri', 1, 9]] as $field => [$column, $min, $max]) {
+            $value = $entry[$field] ?? '';
+            if ($value === '') {
+                continue;
+            }
+            $number = $this->integer($value, $min, $max);
+            if ($number !== null) {
+                $attributes[$column] = $number;
+                $catalog[$field] = $number;
+            } else {
+                $warnings[] = DealerFeedPreview::FIELDS[$field].' are o valoare nevalidă.';
             }
         }
 

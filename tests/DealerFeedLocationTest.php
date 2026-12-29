@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\DealerFeedSourceController;
 use App\Models\DealerFeedListing;
 use App\Models\DealerFeedSource;
 use App\Services\DealerFeedCheck;
+use App\Services\DealerFeedException;
 use App\Services\DealerFeedPreview;
 use App\Services\DealerFeedSimulation;
 use App\Services\DealerFeedTrialImport;
@@ -36,6 +37,13 @@ final class DealerFeedLocationTest extends TestCase
             CREATE TABLE car_models (id INTEGER, car_brand_id INTEGER, name TEXT, slug TEXT);
             CREATE TABLE counties (id INTEGER, name TEXT, slug TEXT);
             CREATE TABLE localities (id INTEGER, county_id INTEGER, type INTEGER, name TEXT, slug TEXT);
+            CREATE TABLE dealer_feed_field_aliases (alias_key TEXT, field TEXT);
+            CREATE TABLE culori (id INTEGER, nume TEXT);
+            CREATE TABLE culoare_opt (id INTEGER, nume TEXT);
+            CREATE TABLE tractiuni (id INTEGER, nume TEXT);
+            INSERT INTO culori VALUES (1,'Gri'),(2,'Alb');
+            INSERT INTO culoare_opt VALUES (1,'Metalizată');
+            INSERT INTO tractiuni VALUES (1,'Față');
             INSERT INTO users VALUES (1,'dealer',1,'0700000000');
             INSERT INTO categories VALUES (1,'autoturisme');
             INSERT INTO car_brands VALUES (1,'BMW','bmw');
@@ -84,6 +92,54 @@ final class DealerFeedLocationTest extends TestCase
         $this->saveDefault(null);
         self::assertNull($this->city());
         self::assertSame(20, $this->city(['id' => 'old']));
+    }
+
+    public function test_cars_envelope_supports_global_mapping_and_optional_specifications(): void
+    {
+        $xml = '<cars count="2"><dealer><name>Test dealer</name><county>Prahova</county></dealer>'
+            .'<car><id>AB0001</id><make>BMW</make><model>X3</model><year>2020</year><title>BMW X3</title>'
+            .'<price>10000</price><currency>EUR</currency><color>Gri Metalizat</color><doors>5</doors><seats>7</seats>'
+            .'<drivetrain>Față</drivetrain><photos><photo>https://example.test/1.jpg</photo><photo>https://example.test/2.jpg</photo></photos></car>'
+            .'<car><id>AB0002</id><make>BMW</make><model>X3</model><year>2021</year><color>Necunoscut</color><doors>99</doors></car></cars>';
+        $this->source->profile = 'wordpress-universal';
+        $this->source->location_overrides = ['default' => 10];
+        $preview = app(DealerFeedPreview::class);
+        $check = $preview->inspect($xml, [], $this->source->profile);
+        self::assertSame(2, $check['item_count']);
+        self::assertSame('photos/photo', $check['suggested']['photos']);
+        self::assertSame('drivetrain', $check['suggested']['drive']);
+        self::assertSame('color', $check['suggested']['color']);
+        self::assertSame('doors', $check['suggested']['doors']);
+        self::assertSame('seats', $check['suggested']['seats']);
+        self::assertSame('', $check['suggested']['county']);
+        $entries = iterator_to_array($preview->entries($xml, $check['suggested'], $this->source->profile));
+        $import = app(DealerFeedTrialImport::class);
+        $first = $import->prepareListing($this->source, $entries[0]);
+        self::assertSame([], $first['errors']);
+        self::assertSame(10, $first['attributes']['locality_id']);
+        self::assertSame(1, $first['attributes']['culoare_id']);
+        self::assertSame(1, $first['attributes']['culoare_opt_id']);
+        self::assertSame(5, $first['attributes']['numar_usi']);
+        self::assertSame(7, $first['attributes']['numar_locuri']);
+        self::assertSame(1, $first['attributes']['tractiune_id']);
+        self::assertCount(2, $first['photos']);
+        $second = $import->prepareListing($this->source, $entries[1]);
+        self::assertSame([], $second['errors']);
+        foreach (['culoare_id', 'culoare_opt_id', 'numar_usi', 'numar_locuri'] as $field) {
+            self::assertArrayNotHasKey($field, $second['attributes']);
+        }
+        self::assertContains('Culoarea nu are o asociere unică în catalog.', $second['warnings']);
+        self::assertContains('Număr uși are o valoare nevalidă.', $second['warnings']);
+        $oldMapping = array_diff_key($check['suggested'], array_fill_keys(['color', 'doors', 'seats'], true));
+        self::assertTrue(DealerFeedPreview::hasPinnedMapping($oldMapping));
+        $oldEntries = iterator_to_array($preview->entries($xml, $oldMapping, $this->source->profile));
+        self::assertArrayNotHasKey('color', $oldEntries[0]);
+    }
+
+    public function test_cars_envelope_rejects_mismatched_inventory_count(): void
+    {
+        $this->expectException(DealerFeedException::class);
+        app(DealerFeedPreview::class)->inspect('<cars count="2"><dealer><name>Test</name></dealer><car><id>1</id></car></cars>', [], 'wordpress-universal');
     }
 
     public function test_invalid_stale_and_busy_updates_leave_the_saved_location_intact(): void
